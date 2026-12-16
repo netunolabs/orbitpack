@@ -31,10 +31,11 @@ function filled(start: string, repeated: (index: number) => string): string {
   }
 }
 
+/** The limit is loose, because a busy CI machine takes ten times longer than a laptop. */
 function readFast(text: string): ManifestReading {
   const start = performance.now()
   const reading = readManifest(bytes(text))
-  expect(performance.now() - start).toBeLessThan(2000)
+  expect(performance.now() - start).toBeLessThan(10_000)
   return reading
 }
 

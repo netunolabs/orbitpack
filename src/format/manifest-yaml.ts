@@ -51,6 +51,7 @@ function parse(text: string, lineCounter: LineCounter): Parsed | undefined {
       uniqueKeys: false,
       version: "1.2",
     })
+    if (document.errors.length > 0) return { document, directives: [] }
     const tokens = [...new Parser().parse(text)]
     const directives = tokens.filter(({ type }) => type === "directive")
     return { document, directives: directives.map(({ offset }) => offset) }
