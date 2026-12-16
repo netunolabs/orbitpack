@@ -25,8 +25,8 @@ function peakMemory(): number {
 }
 
 describe("gzip", () => {
-  it("writes a header with no options, time 0, the highest level and system 255", () => {
-    expect(hex(gzip(TEXT).subarray(0, 10))).toBe("1f8b08000000000002ff")
+  it("writes a header with no options, time 0, no extra flags and system 255", () => {
+    expect(hex(gzip(TEXT).subarray(0, 10))).toBe("1f8b08000000000000ff")
   })
 
   it.each([
@@ -74,7 +74,9 @@ describe("gunzip", () => {
     ["has another method", gzipMember(TEXT, { header: { 2: 7 } })],
     ["ends after two bytes", gzipMember(TEXT).subarray(0, 2)],
   ])("refuses a file that %s", (_, file) => {
-    expect(reasons(gunzip(file, LIMIT))).toEqual(["is not a gzip file"])
+    expect(reasons(gunzip(file, LIMIT))).toEqual([
+      "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    ])
   })
 
   it.each([

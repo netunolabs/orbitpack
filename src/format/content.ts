@@ -80,9 +80,7 @@ export function checkContent(
   { manifest, agents: listed, problems: wrong }: ManifestReading,
   { files, agentFolders, problems: refused }: Content,
 ): Result<Pack> {
-  const problems = [...wrong, ...refused]
-  problems.push(...checkFolders(agentFolders, listed))
-
+  const problems = [...wrong, ...refused, ...checkFolders(agentFolders, listed)]
   const refusedPaths = new Set(refused.map(({ path }) => path))
   const agents: Agent[] = []
   for (const slug of [...agentFolders].sort()) {
@@ -102,7 +100,8 @@ export function checkContent(
     problems.push({ message: TOO_LARGE })
   }
   if (problems.length > 0 || !manifest) {
-    return invalid(...problems.sort(byPlace))
+    // As arguments of invalid(), the problems of a huge folder would overflow the stack.
+    return { ok: false, problems: problems.sort(byPlace) }
   }
   return valid({ manifest, agents, files })
 }

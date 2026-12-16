@@ -2,11 +2,11 @@ import { invalid, type Result, valid } from "./problem.ts"
 
 const BYTE_ORDER_MARK = "\uFEFF"
 const FORBIDDEN_CONTROL = /[^\P{Cc}\t\n\r]/u
-/** What can move the cursor, hide or reorder text in a terminal, and `##[`, a command in a GitHub Actions log. */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|#(?=#\[)/gu
+/** What can move the cursor, hide or reorder text in a terminal, and `##`, which starts commands such as `##vso[` in CI logs. */
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|#(?=#)/gu
 const MAX_QUOTED_CHARS = 80
 
-function codePoint(char: string): string {
+export function codePoint(char: string): string {
   const code = char.codePointAt(0) ?? 0
   return code.toString(16).toUpperCase().padStart(4, "0")
 }

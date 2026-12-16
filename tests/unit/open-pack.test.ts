@@ -66,8 +66,16 @@ describe("openPack", () => {
   })
 
   it.each([
-    ["an empty file", bytes(""), "is not a gzip file"],
-    ["a text file", bytes(MANIFEST), "is not a gzip file"],
+    [
+      "an empty file",
+      bytes(""),
+      "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    ],
+    [
+      "a text file",
+      bytes(MANIFEST),
+      "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    ],
     [
       "a file with a hidden file inside",
       packFile({ ".DS_Store": "x" }),

@@ -43,7 +43,11 @@ function build(paths: readonly string[], output: string | undefined): Command {
 export function readCommand(args: readonly string[]): Command {
   const { values, positionals } = parse(args)
   if (values.help) return { name: "help" }
-  if (values.version) return { name: "version" }
+  if (values.version) {
+    if (positionals.length === 0) return { name: "version" }
+    // Exit code 0 would say that the pack is valid.
+    throw new UsageError("--version goes without a command")
+  }
 
   const [name, ...paths] = positionals
   if (paths.includes("")) throw new UsageError("the path is empty")

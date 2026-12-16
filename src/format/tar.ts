@@ -25,9 +25,14 @@ function padded(size: number): number {
   return Math.ceil(size / BLOCK) * BLOCK
 }
 
+/** The header and the content of one file. */
+export function entrySize({ byteLength }: Uint8Array): number {
+  return BLOCK + padded(byteLength)
+}
+
 export function tarSize(files: Files): number {
   let size = END_BLOCKS * BLOCK
-  for (const bytes of files.values()) size += BLOCK + padded(bytes.byteLength)
+  for (const bytes of files.values()) size += entrySize(bytes)
   return size
 }
 
@@ -65,7 +70,7 @@ export function writeTar(files: Files, first: string): Uint8Array {
     const bytes = files.get(path) ?? new Uint8Array()
     writeHeader(tar.subarray(offset, offset + BLOCK), path, bytes.byteLength)
     tar.set(bytes, offset + BLOCK)
-    offset += BLOCK + padded(bytes.byteLength)
+    offset += entrySize(bytes)
   }
   return tar
 }
@@ -101,7 +106,7 @@ export function readTar(tar: Uint8Array): Result<Files> {
     }
     const { path, size, type } = header
     if (type !== REGULAR_FILE) {
-      const message = `has a tar entry that is not a regular file: ${quote(path)}`
+      const message = `has a tar entry that is not a regular file, ${quote(path)}: build it again from its folder`
       return invalid({ message })
     }
     if (files.has(path)) {

@@ -1,9 +1,15 @@
-import { isAlias, isMap, isScalar, isSeq } from "yaml"
-import { checkDescription, checkSlug, checkVersion } from "./fields.ts"
+import { isAlias, isMap, isScalar, isSeq, type Scalar } from "yaml"
+import {
+  type Check,
+  checkDescription,
+  checkSlug,
+  checkVersion,
+} from "./fields.ts"
 import { FORMAT, MAX_MANIFEST_BYTES } from "./limits.ts"
 import { type Field, MANIFEST_PATH, ManifestReader } from "./manifest-yaml.ts"
 import type { Problem } from "./problem.ts"
 import { decodeText, quote } from "./text.ts"
+import { isDisputedText } from "./yaml-disputes.ts"
 
 export type Manifest = {
   readonly format: typeof FORMAT
@@ -47,10 +53,34 @@ function checkFormat(reader: ManifestReader, field: Field): boolean {
   return false
 }
 
+/** Why a number, a boolean or a date does not work as text, and what to write instead. */
+function notText(name: string, value: Scalar, check: Check): string {
+  const source = value.source ?? ""
+  const is = `must be text, and YAML reads ${source} as a ${typeof value.value}`
+  if (name === "version" && /^\d+(?:\.\d+)?$/.test(source)) {
+    const numbers = source.replace(/\b0+(?=\d)/g, "").split(".")
+    return `${is}: write ${[...numbers, "0", "0"].slice(0, 3).join(".")}`
+  }
+  return check(source) ?? `${is}: write ${quote(source)}, with quotes`
+}
+
+function wrongText(
+  text: string,
+  { tag, type }: Scalar,
+  check: Check,
+): string | undefined {
+  const wrong = check(text)
+  // plainYaml() has already refused the tag.
+  if (wrong || tag || type !== "PLAIN" || !isDisputedText(text)) return wrong
+  return `is not text for every YAML reader: write ${quote(text)}, with quotes`
+}
+
+/** The text, when nothing is wrong with it. */
 function readText(
   reader: ManifestReader,
   name: string,
   { line, value }: Field,
+  check: Check,
 ): string | undefined {
   // plainYaml() has already refused the alias.
   if (isAlias(value)) return undefined
@@ -59,32 +89,23 @@ function readText(
     reader.add(`${name} ${is}`, line)
     return undefined
   }
-  if (typeof value.value === "string") return value.value
-  const source = value.source ?? ""
-  const example =
-    name === "version" && /^\d+(?:\.\d+)?$/.test(source)
-      ? `write ${[...source.split("."), "0", "0"].slice(0, 3).join(".")}`
-      : `write "${source}", with quotes`
-  reader.add(
-    `${name} must be text, and YAML reads ${source} as a ${typeof value.value}: ${example}`,
-    line,
-  )
-  return undefined
+  const text = typeof value.value === "string" ? value.value : undefined
+  const wrong =
+    text === undefined
+      ? notText(name, value, check)
+      : wrongText(text, value, check)
+  if (wrong) reader.add(`${name} ${wrong}`, line)
+  return wrong ? undefined : text
 }
 
 function readField(
   reader: ManifestReader,
   fields: ReadonlyMap<string, Field>,
   name: string,
-  check: (value: string) => string | undefined,
+  check: Check,
 ): string | undefined {
   const field = fields.get(name)
-  if (!field) return undefined
-  const value = readText(reader, name, field)
-  if (value === undefined) return undefined
-  const wrong = check(value)
-  if (wrong) reader.add(`${name} ${wrong}`, field.line)
-  return value
+  return field && readText(reader, name, field, check)
 }
 
 function readAgents(
@@ -103,15 +124,11 @@ function readAgents(
   const agents = new Map<string, number>()
   for (const item of field.value.items) {
     const line = reader.line(item)
-    const slug = readText(reader, "agent", { line, value: item })
-    if (slug === undefined) {
-      // Listed all the same, or its folder would seem to be missing from the list.
-      if (isScalar(item) && item.source) agents.set(item.source, line)
-      continue
-    }
-    const wrong = checkSlug(slug)
-    if (wrong) reader.add(`agent ${wrong}`, line)
-    else if (agents.has(slug)) {
+    const text = readText(reader, "agent", { line, value: item }, checkSlug)
+    // A number is listed all the same, or its folder would seem to be missing from the list.
+    const slug = text ?? (isScalar(item) ? item.source : undefined)
+    if (!slug || checkSlug(slug)) continue
+    if (agents.has(slug)) {
       reader.add(`agent ${quote(slug)} is in the list more than once`, line)
     } else agents.set(slug, line)
   }

@@ -2,7 +2,6 @@ import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { readManifest } from "../../src/format/manifest.ts"
 import {
-  LONE_SURROGATES,
   manifestReasons,
   manifestText,
   NOT_DESCRIPTIONS,
@@ -56,7 +55,7 @@ describe("readManifest", () => {
     expect(manifestReasons(text)).toEqual([])
   })
 
-  it.each(["no", "yes", "on", "off", "y", "2024-01-15", '"123"', "'true'"])(
+  it.each(['"no"', "'on'", '"2024-01-15"', '"123"', "'true'", "nope"])(
     "reads %s as text, without converting it",
     (yaml) => {
       const text = manifestText({ name: yaml, agents: `[${yaml}]` })
@@ -167,8 +166,8 @@ describe("name, version and description", () => {
     ["version", "1", 3, "1 as a number: write 1.0.0"],
     ["version", "1.0", 3, "1.0 as a number: write 1.0.0"],
     ["version", "2.10", 3, "2.10 as a number: write 2.10.0"],
-    ["version", "0x10", 3, '0x10 as a number: write "0x10", with quotes'],
-    ["version", "false", 3, 'false as a boolean: write "false", with quotes'],
+    ["version", "2026.01", 3, "2026.01 as a number: write 2026.1.0"],
+    ["version", "007", 3, "007 as a number: write 7.0.0"],
     ["description", "2026", 6, '2026 as a number: write "2026", with quotes'],
     ["description", ".inf", 6, '.inf as a number: write ".inf", with quotes'],
   ])("says what to write in %s instead of %s", (field, yaml, line, hint) => {
@@ -181,6 +180,10 @@ describe("name, version and description", () => {
     ["name", "", "2 name is empty"],
     ["name", "[a]", "2 name must be text"],
     ["name", "Ads", `2 name "Ads" ${NOT_A_SLUG}`],
+    ["name", "1.5", `2 name "1.5" ${NOT_A_SLUG}`],
+    ["version", "1e3", `3 version "1e3" ${NOT_A_VERSION}`],
+    ["version", "0x10", `3 version "0x10" ${NOT_A_VERSION}`],
+    ["version", "false", `3 version "false" ${NOT_A_VERSION}`],
     ["name", "nul", '2 name "nul" is a name that Windows reserves'],
     ["version", "null", "3 version is empty"],
     ["version", "{ major: 1 }", "3 version must be text"],
@@ -195,7 +198,7 @@ describe("name, version and description", () => {
     ])
   })
 
-  it.each([...NOT_DESCRIPTIONS, ...LONE_SURROGATES])(
+  it.each(NOT_DESCRIPTIONS)(
     "checks the description after the YAML escapes: %s",
     (_, description, reason) => {
       const yaml = JSON.stringify(description).replace(
@@ -224,6 +227,16 @@ describe("agents", () => {
       'pack.yaml:6 agent "ads" is in the list more than once',
     ],
     ["an empty text", '\n  - ""', `pack.yaml:5 agent "" ${NOT_A_SLUG}`],
+    [
+      "a number with a dot",
+      "\n  - 1.5",
+      `pack.yaml:5 agent "1.5" ${NOT_A_SLUG}`,
+    ],
+    [
+      "a tilde, which is null",
+      "\n  - ads\n  - ~",
+      "pack.yaml:6 agent is empty",
+    ],
   ])("refuses %s", (_, agents, reason) => {
     expect(manifestReasons(manifestText({ agents }))).toEqual([reason])
   })

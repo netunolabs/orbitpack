@@ -33,8 +33,9 @@ if (opened.ok) {
   const manifest: Manifest = opened.value.manifest
   const agents: readonly Agent[] = opened.value.agents
   const files: Files = opened.value.files
-  const file: Result<Uint8Array> = encodePack(files)
+  const file = encodePack(files)
   if (file.ok) decodePack(file.value)
+  if (file.ok) new Blob([file.value])
   // @ts-expect-error: the version is text
   const version: number = manifest.version
 } else {

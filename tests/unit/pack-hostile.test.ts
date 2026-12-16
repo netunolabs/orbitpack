@@ -90,6 +90,12 @@ describe("a file that has no place in a pack", () => {
     },
   )
 
+  it("gives a reason for each of them, without overflowing the stack", () => {
+    const paths = Array.from({ length: 200_000 }, (_, index) => `x${index}`)
+    const files = packFiles(Object.fromEntries(paths.map((path) => [path, ""])))
+    expect(reasons(encodePack(files))).toHaveLength(paths.length + 1)
+  })
+
   it("has its name in the message as a person wrote it", () => {
     const path = Buffer.from("agents/caf\u00e9/prompt.md").toString("latin1")
     const file = packOf([...VALID, { path, content: bytes("x") }])
@@ -166,7 +172,7 @@ describe("decodePack, with a tar archive that is not the only encoding", () => {
         { path: "agents/", header: { 156: "5" } },
         ...VALID.slice(1),
       ]),
-      'has a tar entry that is not a regular file: "agents/"',
+      'has a tar entry that is not a regular file, "agents/": build it again from its folder',
     ],
     [
       "a pax header that renames the next file",
@@ -174,7 +180,7 @@ describe("decodePack, with a tar archive that is not the only encoding", () => {
         { path: "x", content: bytes("12 path=abc\n"), header: { 156: "x" } },
         ...VALID,
       ]),
-      'has a tar entry that is not a regular file: "x"',
+      'has a tar entry that is not a regular file, "x": build it again from its folder',
     ],
     [
       "a declared size of 8 GiB",
@@ -216,8 +222,16 @@ describe("decodePack, with a gzip file that is not one plain member", () => {
   const file = gzipMember(VALID_TAR)
 
   it.each<[string, Uint8Array, string]>([
-    ["no bytes", new Uint8Array(), "is not a gzip file"],
-    ["an archive that is not compressed", VALID_TAR, "is not a gzip file"],
+    [
+      "no bytes",
+      new Uint8Array(),
+      "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    ],
+    [
+      "an archive that is not compressed",
+      VALID_TAR,
+      "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    ],
     [
       "a file name in the header",
       gzipMember(VALID_TAR, { header: { 3: 8 }, fields: bytes("a.tar\0") }),

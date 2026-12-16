@@ -15,7 +15,7 @@ const PRINT_PEAK_MEMORY = `data:text/javascript,${encodeURIComponent(`
 `)}`
 
 const PROMPT = "agents/ads/prompt.md"
-const NOT_REGULAR = `has a tar entry that is not a regular file: "${PROMPT}"`
+const NOT_REGULAR = `has a tar entry that is not a regular file, "${PROMPT}": build it again from its folder`
 
 function packWith(path: string, header: Entry["header"] = {}): Uint8Array {
   return packOf([

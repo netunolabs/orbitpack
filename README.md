@@ -46,10 +46,12 @@ Build the file:
 ```console
 $ orbitpack build marketing
 ✓ marketing 1.0.0, 4 agents
-  marketing.pack  3.5 KiB  sha256:87441c97b8a27e23cd5f15f6d48a230ecd0cc2ffb9fa440418d784f1cee4e873
+  marketing.pack  3.5 KiB  sha256:d87f4c2d1931c1527ee2dd53f0dac3f8cfca160eb5a9f4847a84e6c0a653d79a
 ```
 
-The folder is in [`examples/valid/marketing`](examples/valid/marketing). A `.pack` file is a `.tar.gz`, so `tar -xzf marketing.pack` takes the files out.
+The folder is in [`examples/valid/marketing`](examples/valid/marketing). A `.pack` file is a `.tar.gz`, so `tar -xzf marketing.pack` takes the files out. Only `orbitpack build` makes a valid one: an archive made with `tar` is refused.
+
+orbitpack never changes a byte of your files. If the folder is in Git, add `* text=auto eol=lf` to `.gitattributes`. Without it, Git on Windows can change the line endings, and the same commit gives another file.
 
 ## Install
 
@@ -147,7 +149,7 @@ if (pack.ok) {
 | --- | --- |
 | `openPack(path: string): Promise<Result<Pack>>` | Reads and validates a folder or a `.pack` file. Rejects when the path does not exist or cannot be read |
 | `decodePack(file: Uint8Array): Result<Pack>` | Reads and validates the bytes of a `.pack` file |
-| `encodePack(files: Files): Result<Uint8Array>` | Validates the files, a `ReadonlyMap` from path to bytes, and returns the bytes of the `.pack` file |
+| `encodePack(files: Files): Result<Uint8Array<ArrayBuffer>>` | Validates the files, a `ReadonlyMap` from path to bytes, and returns the bytes of the `.pack` file |
 
 A `Result` is `{ ok: true, value }` or `{ ok: false, problems }`. The `message` of a problem is safe to print. The `path` comes from the pack as it is, so escape it before you print it.
 

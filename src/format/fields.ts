@@ -14,7 +14,7 @@ const LINE_BREAK = /[\n\r\u2028\u2029]/
 const NOT_PLAIN = /[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u
 
 /** Each check returns what is wrong with the value, to follow the name of the field. */
-type Check = (value: string) => string | undefined
+export type Check = (value: string) => string | undefined
 
 export const checkSlug: Check = (value) => {
   if ([...value].length > MAX_SLUG_CHARS) {

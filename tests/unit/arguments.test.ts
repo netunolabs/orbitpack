@@ -49,7 +49,6 @@ describe("readCommand", () => {
     [["-vh"], "help"],
     [["--version"], "version"],
     [["-v"], "version"],
-    [["validate", "-v"], "version"],
   ])("reads %j as %s, whatever else is there", (args, name) => {
     expect(readCommand(args)).toEqual({ name })
   })
@@ -65,6 +64,8 @@ describe("readCommand", () => {
     [["validate", "a", "b"], "validate takes one folder or .pack file"],
     [["validate", "a", "-o", "x.pack"], "only build takes --output"],
     [["build", "a", "b"], "build takes one folder"],
+    [["validate", "a", "-v"], "--version goes without a command"],
+    [["-v", "build"], "--version goes without a command"],
     [["build", "-o", "x.txt"], "the name after --output must end in .pack"],
     [["build", "-o", "x.PACK"], "the name after --output must end in .pack"],
     [["build", "-o", "x.pack/"], "the name after --output must end in .pack"],

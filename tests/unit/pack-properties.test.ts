@@ -10,7 +10,9 @@ import { bytes, packFiles } from "../support/pack.ts"
 import { packOf } from "../support/tar.ts"
 
 const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)$/
-const NOT_PLAIN = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu
+/** What a description does not have, and what YAML needs as an escape. */
+const NOT_PLAIN =
+  /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff\ufffe\uffff]/gu
 
 const slugs = fc
   .stringMatching(/^[a-z0-9]{1,6}(?:-[a-z0-9]{1,6}){0,3}$/)

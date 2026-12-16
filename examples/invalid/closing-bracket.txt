@@ -1,0 +1,4 @@
+✗ examples/invalid/closing-bracket: 1 problem
+
+  pack.yaml:6  has a closing bracket that is not indented: put spaces before it
+

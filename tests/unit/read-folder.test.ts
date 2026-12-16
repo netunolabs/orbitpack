@@ -1,4 +1,4 @@
-import { mkdir, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { readPackFolder } from "../../src/disk/read-folder.ts"
@@ -289,7 +289,8 @@ describe("readPackFolder", () => {
 
   it("stops reading at 10 MiB, and gives only that reason", async () => {
     const root = await folderOf(manyAgents(42))
-    await mkdir(join(root, "agents/unlisted"))
+    const last = (await readdir(join(root, "agents"))).at(-1) ?? ""
+    if (!NO_PERMISSIONS) await forbid(join(root, "agents", last))
     expect(reasons(await readPackFolder(root))).toEqual([
       "is larger than 10 MiB",
     ])

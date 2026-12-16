@@ -15,6 +15,8 @@ const HOSTILE = [
   "::error::",
   "##[error]",
   "###[group]",
+  "##vso[task.setvariable variable=PATH]",
+  "##teamcity[buildStop]",
   "\n",
   "\r",
   "\u001b[2J",
@@ -27,12 +29,12 @@ const hostileText = fc
   .array(fc.oneof(fc.constantFrom(...HOSTILE), fc.string({ unit: "binary" })))
   .map((parts) => parts.join(""))
 
-/** What a terminal obeys, and what GitHub Actions reads as a command: `##[` counts anywhere in a line. */
+/** What a terminal obeys, and what CI systems read as a command: `##[` and `##vso[` count anywhere in a line. */
 function expectSafe(output: string): void {
   expect(output).toMatch(/\n$/)
   for (const line of output.slice(0, -1).split("\n")) {
     expect(line).not.toMatch(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u)
-    expect(line).not.toMatch(/^\s*::|##\[/)
+    expect(line).not.toMatch(/^\s*::|##/)
   }
 }
 

@@ -56,7 +56,7 @@ describe("encodePack", () => {
   it("always writes the same bytes for the same files", () => {
     const file = accepted(encodePack(packFiles()))
     expect(createHash("sha256").update(file).digest("hex")).toBe(
-      "8739e8a4ad39433c0e37c7423725edb6eedba250e85c4a1a847a6f55eb1eabfa",
+      "98dc025c6cfbaf769fa4be81667e23e4b045895c43a6842883617f5847817531",
     )
   })
 

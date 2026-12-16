@@ -31,7 +31,10 @@ Beside each folder, a `.txt` file has the exact output of `orbitpack validate ex
 | Folder | Why it is invalid |
 | --- | --- |
 | [`bad-slug`](invalid/bad-slug) | The name has capital letters and a space |
+| [`boolean-slug`](invalid/boolean-slug) | Many YAML readers take `no` in the list for false. The slug needs quotes |
+| [`closing-bracket`](invalid/closing-bracket) | The `]` of the list is at the start of a line, which YAML does not allow |
 | [`control-character`](invalid/control-character) | The prompt has a form feed, as in text copied from a PDF |
+| [`description-colon`](invalid/description-colon) | The description has a colon and no quotes |
 | [`description-line-break`](invalid/description-line-break) | The description uses `\|`, which keeps the line breaks |
 | [`duplicate-agent`](invalid/duplicate-agent) | The list has the same agent twice |
 | [`duplicate-field`](invalid/duplicate-field) | The manifest has two versions |
@@ -46,6 +49,7 @@ Beside each folder, a `.txt` file has the exact output of `orbitpack validate ex
 | [`number-slug`](invalid/number-slug) | YAML reads `2026` in the list as a number. The slug needs quotes |
 | [`number-version`](invalid/number-version) | YAML reads `1.0` as a number |
 | [`quoted-format`](invalid/quoted-format) | The `1` of `format` is between quotes |
+| [`unclosed-quote`](invalid/unclosed-quote) | The description has no closing quote |
 | [`unknown-field`](invalid/unknown-field) | `author` is not a field of the manifest |
 | [`unlisted-agent`](invalid/unlisted-agent) | An agent folder is not in the list |
 | [`yaml-alias`](invalid/yaml-alias) | The description repeats the name with an anchor and an alias |

@@ -51,7 +51,6 @@ describe("the YAML of pack.yaml", () => {
     ["a list without indentation", MANIFEST.replace("  - ", "- ")],
     ["a list between brackets", manifestText({ agents: "[\n  ads,\n ]" })],
     ["names in quotes", MANIFEST.replace("name", '"name"')],
-    ["names with question marks", MANIFEST.replace("name:", "? name\n:")],
     ["escapes", manifestText({ name: '"\\x6Darketing"' })],
     ["a folded block", manifestText({ version: ">-\n  1.0.0" })],
   ])("accepts %s", (_, text) => {
@@ -99,7 +98,7 @@ describe("the YAML of pack.yaml", () => {
     [
       "a colon in plain text",
       `${MANIFEST}description: Ads: for all\n`,
-      "6 is not valid YAML: Nested mappings are not allowed in compact mappings",
+      "6 has a colon inside a value, or a line with the wrong indentation: put the value in quotes, or align the line",
     ],
     [
       "an open bracket",
@@ -109,7 +108,27 @@ describe("the YAML of pack.yaml", () => {
     [
       "an open quote",
       `${MANIFEST}description: "ads\n`,
-      '6 is not valid YAML: Missing closing "quote',
+      "6 has a quote that opens on this line or above it, and never closes",
+    ],
+    [
+      "a field with another indentation",
+      `${MANIFEST} description: ads\n`,
+      "6 is not valid YAML: All mapping items must start at the same column",
+    ],
+    [
+      "no space after the colon",
+      MANIFEST.replace("name: ", "name:"),
+      '2 has a line that is not "field: value": check the space after the colon',
+    ],
+    [
+      "text after a quote that closes",
+      `${MANIFEST}description: "Ads" and more\n`,
+      "6 has text that YAML does not expect here: put the whole value in quotes",
+    ],
+    [
+      "a value that starts with @",
+      `${MANIFEST}description: @ads\n`,
+      "6 has a value that starts with a special character: put the whole value in quotes",
     ],
     [
       "an unknown escape",
@@ -218,30 +237,6 @@ describe("what YAML allows and the format does not", () => {
     ])
   })
 
-  it("refuses a character written as two escapes, as JSON does", () => {
-    const description = '"Ads \\uD83D\\uDE00"'
-    expect(manifestReasons(manifestText({ description }))).toEqual([
-      "pack.yaml:6 has a character written as two escapes: write the character itself",
-    ])
-  })
-
-  it.each([
-    ["one escape", '"Ads \\U0001F600"', "Ads \u{1F600}"],
-    [
-      "a backslash before the same text",
-      '"Ads \\\\uD83D\\\\uDE00"',
-      "Ads \\uD83D\\uDE00",
-    ],
-    [
-      "the same text without quotes",
-      "Ads \\uD83D\\uDE00",
-      "Ads \\uD83D\\uDE00",
-    ],
-  ])("accepts %s", (_, yaml, description) => {
-    const text = manifestText({ description: yaml })
-    expect(readManifest(bytes(text)).manifest?.description).toBe(description)
-  })
-
   it.each([
     [
       "a byte order mark",
@@ -308,6 +303,15 @@ describe("a hostile pack.yaml", () => {
       ])
     },
   )
+
+  it.each([
+    ["names without a colon", `${"? ".repeat(30_000)}\n x`],
+    ["fields inside fields", `${"a: ".repeat(20_000)}\n x`],
+  ])("gives one reason, fast, for thousands of %s", (_, text) => {
+    const { manifest, problems } = readFast(text)
+    expect(manifest).toBeUndefined()
+    expect(problems).toHaveLength(1)
+  })
 
   it("reads thousands of agents fast", () => {
     const text = filled(MANIFEST, (index) => `  - a${index}\n`)

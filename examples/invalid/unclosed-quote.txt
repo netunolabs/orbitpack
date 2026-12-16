@@ -1,0 +1,4 @@
+✗ examples/invalid/unclosed-quote: 1 problem
+
+  pack.yaml:6  has a quote that opens on this line or above it, and never closes
+

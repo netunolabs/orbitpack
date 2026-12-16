@@ -23,6 +23,7 @@ A problem in how we publish the npm package or the Homebrew formula is also in s
 - What a prompt says. A valid pack can have a harmful prompt: read [what valid does not mean](README.md#what-valid-does-not-mean).
 - Who made a pack. The format has no signatures.
 - What another tool does with a pack after orbitpack reads it. Report it to that tool.
+- A folder that another process changes while orbitpack reads it. Whoever can do that can also change the pack.
 
 ## Supported versions
 

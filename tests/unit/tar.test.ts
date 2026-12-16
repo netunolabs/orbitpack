@@ -178,7 +178,7 @@ describe("readTar", () => {
       header: { 156: type, 157: "/etc/passwd" },
     }
     expect(reasons(readTar(tarOf([{ path: "a" }, entry])))).toEqual([
-      'has a tar entry that is not a regular file: "agents/\\u{001B}[2J"',
+      'has a tar entry that is not a regular file, "agents/\\u{001B}[2J": build it again from its folder',
     ])
   })
 })

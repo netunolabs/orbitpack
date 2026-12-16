@@ -2,6 +2,7 @@ import {
   type Document,
   type ErrorCode,
   isAlias,
+  isCollection,
   isMap,
   isNode,
   isScalar,
@@ -12,10 +13,16 @@ import {
   parseDocument,
   visit,
   type YAMLMap,
+  type YAMLParseError,
 } from "yaml"
 import { FORMAT } from "./limits.ts"
 import type { Problem } from "./problem.ts"
-import { escapeText, quote, shorten } from "./text.ts"
+import { codePoint, escapeText, quote, shorten } from "./text.ts"
+import {
+  disputedCharacter,
+  disputedSource,
+  UNCLOSED_QUOTE,
+} from "./yaml-disputes.ts"
 
 export const MANIFEST_PATH = "pack.yaml"
 
@@ -23,17 +30,54 @@ const FIELDS = ["format", "name", "version", "description", "agents"]
 
 export type Field = { readonly line: number; readonly value: unknown }
 
-type Root = YAMLMap<ParsedNode, ParsedNode | null>
+type Root = YAMLMap.Parsed<ParsedNode, ParsedNode | null>
 
 const MAX_MESSAGE_CHARS = 1000
-/** A character written as two escapes, as JSON does. Some YAML readers refuse it and others read two characters. */
-const SURROGATE_PAIR =
-  /(?<!\\)(?:\\\\)*\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F]/
+const TOO_DEEP = "is nested too deeply"
+
+type Parsed = {
+  readonly document: Document.Parsed
+  /** The offsets of the lines that start with %. */
+  readonly directives: readonly number[]
+}
+
+function parse(text: string, lineCounter: LineCounter): Parsed | undefined {
+  try {
+    // `uniqueKeys` compares every pair of keys, which is slow on a hostile manifest: fields() does it.
+    const document = parseDocument(text, {
+      lineCounter,
+      prettyErrors: false,
+      schema: "core",
+      uniqueKeys: false,
+      version: "1.2",
+    })
+    const tokens = [...new Parser().parse(text)]
+    const directives = tokens.filter(({ type }) => type === "directive")
+    return { document, directives: directives.map(({ offset }) => offset) }
+  } catch (error) {
+    // The library limits the depth only after its parser, which is recursive.
+    if (error instanceof RangeError) return undefined
+    throw error
+  }
+}
 
 /** The errors that the library words for a programmer. */
 const YAML_ERRORS: Partial<Record<ErrorCode, string>> = {
+  BAD_SCALAR_START:
+    "has a value that starts with a special character: put the whole value in quotes",
+  BLOCK_AS_IMPLICIT_KEY:
+    "has a colon inside a value, or a line with the wrong indentation: put the value in quotes, or align the line",
   MULTIPLE_DOCS: "has more than one YAML document",
-  RESOURCE_EXHAUSTION: "is nested too deeply",
+  MULTILINE_IMPLICIT_KEY:
+    'has a line that is not "field: value": check the space after the colon',
+  RESOURCE_EXHAUSTION: TOO_DEEP,
+  UNEXPECTED_TOKEN:
+    "has text that YAML does not expect here: put the whole value in quotes",
+}
+
+function yamlError({ code, message }: YAMLParseError): string {
+  if (message.startsWith("Missing closing")) return UNCLOSED_QUOTE
+  return YAML_ERRORS[code] ?? `is not valid YAML: ${message}`
 }
 
 /** The YAML side of the manifest: syntax, lines and the top-level fields, with no type conversion. */
@@ -41,19 +85,12 @@ export class ManifestReader {
   readonly problems: Problem[] = []
   readonly #lines = new LineCounter()
   readonly #text: string
-  readonly #document: Document.Parsed
+  readonly #parsed: Parsed | undefined
 
   constructor(text: string) {
     // In YAML a lone carriage return ends a line, and the library takes it as text.
     this.#text = text.replace(/\r\n?/g, "\n")
-    // `uniqueKeys` compares every pair of keys, which is slow on a hostile manifest: fields() does it.
-    this.#document = parseDocument(this.#text, {
-      lineCounter: this.#lines,
-      prettyErrors: false,
-      schema: "core",
-      uniqueKeys: false,
-      version: "1.2",
-    })
+    this.#parsed = parse(this.#text, this.#lines)
   }
 
   add(text: string, line?: number): void {
@@ -68,20 +105,24 @@ export class ManifestReader {
   }
 
   root(): Root | undefined {
-    const [error] = this.#document.errors
+    if (!this.#parsed) {
+      this.add(TOO_DEEP)
+      return undefined
+    }
+    const { contents, errors } = this.#parsed.document
+    const [error] = errors
     if (error) {
       // An error at the end of the file is on the line after the last one.
       const last = this.#text.trimEnd().split("\n").length
       const line = Math.min(this.#lines.linePos(error.pos[0]).line, last)
-      const message = YAML_ERRORS[error.code]
-      this.add(message ?? `is not valid YAML: ${error.message}`, line)
+      this.add(yamlError(error), line)
       return undefined
     }
-    if (!isMap(this.#document.contents)) {
+    if (!isMap(contents)) {
       this.add("is not a list of fields, such as `name: marketing`")
       return undefined
     }
-    return this.#document.contents
+    return contents
   }
 
   #source({ range }: Node): string {
@@ -95,6 +136,28 @@ export class ManifestReader {
       : this.#source(key)
   }
 
+  /** The library is more lenient than YAML with these two, and other readers are not. */
+  #checkLayout(root: Root, key: ParsedNode, value: ParsedNode | null): void {
+    if (!/^[ \t]*:/.test(this.#text.slice(key.range[1]))) {
+      this.add("has a field name without its colon beside it", this.line(key))
+    }
+    if (root.flow || !isCollection(value) || !value.flow) return
+    const closing = this.#lines.linePos(value.range[1] - 1)
+    if (closing.line === this.#lines.linePos(value.range[0]).line) return
+    // Only spaces count as indentation: a tab does not.
+    const spaces = /^ */.exec(this.#lineText(closing.line))?.[0].length ?? 0
+    if (spaces < this.#lines.linePos(root.range[0]).col) {
+      this.add(
+        "has a closing bracket that is not indented: put spaces before it",
+        closing.line,
+      )
+    }
+  }
+
+  #lineText(line: number): string {
+    return this.#text.slice(this.#lines.lineStarts[line - 1])
+  }
+
   fields(root: Root): Map<string, Field> {
     const fields = new Map<string, Field>()
     for (const { key, value } of root.items) {
@@ -105,6 +168,7 @@ export class ManifestReader {
       } else if (fields.has(name)) {
         this.add(`${name} is in the manifest more than once`, line)
       } else {
+        this.#checkLayout(root, key, value)
         fields.set(name, { line, value })
       }
     }
@@ -113,33 +177,30 @@ export class ManifestReader {
 
   /** What YAML allows and the format does not, because readers disagree on it. */
   plainYaml(): void {
-    for (const token of new Parser().parse(this.#text)) {
-      if (token.type === "directive") {
-        const { line } = this.#lines.linePos(token.offset)
-        this.add("has a YAML directive (a line that starts with %)", line)
-      }
+    const character = disputedCharacter(this.#text)
+    if (character) {
+      const { line } = this.#lines.linePos(character.index)
+      const message = `has the character U+${codePoint(character[0])}: YAML readers do not agree on it`
+      this.add(message, line)
     }
-    visit(this.#document, {
-      Node: (_, node) => {
-        if (isAlias(node)) {
-          this.add(`has a YAML alias, *${node.source}`, this.line(node))
-          return
-        }
-        if (node.anchor) {
-          this.add(`has a YAML anchor, &${node.anchor}`, this.line(node))
-        }
-        if (node.tag) this.add(`has a YAML tag, ${node.tag}`, this.line(node))
-        if (
-          isScalar(node) &&
-          node.type === "QUOTE_DOUBLE" &&
-          SURROGATE_PAIR.test(this.#source(node))
-        ) {
-          this.add(
-            "has a character written as two escapes: write the character itself",
-            this.line(node),
-          )
-        }
-      },
-    })
+    for (const offset of this.#parsed?.directives ?? []) {
+      const { line } = this.#lines.linePos(offset)
+      this.add("has a YAML directive (a line that starts with %)", line)
+    }
+    if (this.#parsed) {
+      visit(this.#parsed.document, { Node: (_, node) => this.#checkNode(node) })
+    }
+  }
+
+  #checkNode(node: Node): void {
+    const line = this.line(node)
+    if (isAlias(node)) {
+      this.add(`has a YAML alias, *${node.source}`, line)
+      return
+    }
+    if (node.anchor) this.add(`has a YAML anchor, &${node.anchor}`, line)
+    if (node.tag) this.add(`has a YAML tag, ${node.tag}`, line)
+    const wrong = isScalar(node) && disputedSource(this.#source(node))
+    if (wrong) this.add(wrong, line)
   }
 }

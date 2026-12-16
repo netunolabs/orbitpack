@@ -1,4 +1,4 @@
-/** A reason why a pack is invalid. Without `path`, it is about the `.pack` file itself. */
+/** A reason why a pack is invalid. Without `path`, it is about the pack as a whole. */
 export type Problem = {
   readonly path?: string
   readonly line?: number

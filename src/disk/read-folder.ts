@@ -18,6 +18,7 @@ import type { ManifestReading } from "../format/manifest.ts"
 import { MANIFEST_PATH } from "../format/manifest-yaml.ts"
 import { readManifestOf } from "../format/pack.ts"
 import { invalid, type Problem, type Result } from "../format/problem.ts"
+import { entrySize } from "../format/tar.ts"
 import { readBytes } from "./read-bytes.ts"
 
 type Kind = "file" | "folder"
@@ -71,7 +72,7 @@ class FolderReader {
     })
     if (bytes) {
       this.files.set(path, bytes)
-      this.#size += bytes.byteLength
+      this.#size += entrySize(bytes)
     } else this.problems.push({ path, message: "is a special file" })
   }
 

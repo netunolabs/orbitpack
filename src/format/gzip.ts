@@ -9,9 +9,12 @@ const UNKNOWN_OS = 255
 const CHUNK_BYTES = 1024
 const MAX_HEAD_RATIO = 4
 
-/** fflate, because the zlib in Node compresses differently on each CPU and the same files must give the same bytes. */
-export function gzip(bytes: Uint8Array): Uint8Array {
-  const compressed = gzipSync(bytes, { level: 9, mtime: 0 })
+/**
+ * fflate, because the zlib in Node compresses differently on each CPU.
+ * Above level 6, a large text with only two letters stops the process for too long.
+ */
+export function gzip(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const compressed = gzipSync(bytes, { level: 6, mtime: 0 })
   compressed[OS_BYTE] = UNKNOWN_OS
   return compressed
 }
@@ -42,7 +45,10 @@ function inflate(deflated: Uint8Array, limit: number): Result<Inflated> {
 /** One gzip member with a plain header and nothing after it: gunzipSync() would accept more. */
 export function gunzip(file: Uint8Array, limit: number): Result<Uint8Array> {
   if (file[0] !== 0x1f || file[1] !== 0x8b || file[2] !== 8) {
-    return invalid({ message: "is not a gzip file" })
+    return invalid({
+      message:
+        "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
+    })
   }
   if (file[3]) {
     return invalid({ message: "has optional fields in the gzip header" })

@@ -52,9 +52,25 @@ agents:
 
 A pack is identified by `name` and `version`, compared character by character. The name of the folder or of the `.pack` file means nothing.
 
-The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. It MUST NOT have directives, duplicate keys, anchors, aliases or tags. It MUST NOT write one character as two surrogate escapes, such as `\uD83D\uDE00`: YAML readers disagree on it.
+The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. YAML readers disagree on some of YAML, so the manifest MUST NOT have:
+
+- directives, duplicate keys, anchors, aliases or tags;
+- a field name without its colon beside it, on the same line;
+- surrogate escapes, such as `\uD83D`, not even as a pair that makes one character;
+- a block of text with an indentation number, such as `|2`;
+- the characters U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF, unless they are written as escapes.
 
 Apart from `format`, every value is a string, and nothing is converted. A plain `1.0`, `123` or `true`, or an empty value, is not a string. Write `version: 1.0.0`, and quote a slug such as `"123"`.
+
+Many tools still read YAML 1.1, where more plain values are not strings. These values MUST be in quotes, or in a block of text. Case does not matter in the patterns, and they match the whole value:
+
+| Plain value | Pattern |
+| --- | --- |
+| Words, such as `no` | `y`, `n`, `yes`, `no`, `on`, `off`, `=`, `<<` |
+| Dates, such as `2024-01-15` | `[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}`, alone or with a time: `([Tt]\|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(\.[0-9]*)?[ \t]*(Z\|[-+][0-9]{1,2}(:?[0-9]{2})?)?` |
+| Numbers in another base, such as `0b1` | `[-+]?(0b[01_]+\|0o[0-7_]+\|0x[0-9a-f_]+)` |
+| Numbers with colons, such as `12:30` | `[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?` |
+| Numbers with underscores, such as `1_000` | `[-+]?([0-9][0-9_]*(\.[0-9_]*)?\|\.[0-9][0-9_]*)(e[-+]?[0-9]+)?` |
 
 ## The agent: `agents/<slug>/prompt.md`
 
@@ -75,7 +91,7 @@ The path given to a tool MAY go through a link.
 
 ## The `.pack` file
 
-A `.pack` file is one tar archive in exactly one gzip member ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)), with no optional header fields and nothing after it. It is at most 10 MiB, and so is the tar archive inside it.
+A `.pack` file is one tar archive in exactly one gzip member ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)), with a flag byte of 0, so with no optional header fields, and nothing after it. It is at most 10 MiB, and so is the tar archive inside it.
 
 The tar archive has exactly one valid encoding for a given set of files, and a reader MUST refuse any other. To check it, rebuild the archive from its paths and contents, and compare the bytes.
 

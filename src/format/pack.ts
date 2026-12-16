@@ -45,7 +45,7 @@ function checkFiles(files: Files): Result<Pack> {
 }
 
 /** Validates the files of a pack, by path, and returns the bytes of its `.pack` file. */
-export function encodePack(files: Files): Result<Uint8Array> {
+export function encodePack(files: Files): Result<Uint8Array<ArrayBuffer>> {
   const pack = checkFiles(files)
   return pack.ok ? valid(gzip(writeTar(files, MANIFEST_PATH))) : pack
 }
