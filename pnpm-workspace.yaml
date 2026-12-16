@@ -1,0 +1,4 @@
+# Packages allowed to run an install script (pnpm blocks the rest).
+allowBuilds:
+  # The postinstall puts the platform binary in place of the shim.
+  "@ast-grep/cli": true

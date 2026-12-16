@@ -1,0 +1,41 @@
+# The house rules (step 6).
+id: suppression-without-reason
+language: TypeScript
+severity: error
+message: "A suppression says why: @ts-ignore and @ts-nocheck are forbidden; the others need the reason after them."
+note: "Write `// @ts-expect-error: reason`, `// biome-ignore lint/group/rule: reason` or `// oxlint-disable-next-line rule -- reason`."
+rule:
+  any:
+    - kind: comment
+      any:
+        - regex: "@ts-ignore|@ts-nocheck"
+        - regex: "@ts-expect-error\\s*(:|--?)?\\s*(\\*/)?\\s*$"
+        - regex: "biome-ignore(-all|-start|-end)?\\s+[\\w/]+\\s*:?\\s*(\\*/)?\\s*$"
+        - all:
+            - regex: "(oxlint|eslint)-disable|jscpd:ignore-start"
+            - not: { regex: "--\\s*\\S" }
+    - kind: program
+      has:
+        stopBy: end
+        kind: comment
+        regex: "^/[/*][^A-Za-z]*ast-grep-ignore"
+        not: { regex: "--\\s*\\S" }
+---
+id: process-outside-main
+language: TypeScript
+severity: error
+message: "Only src/cli/main.ts touches the process: the rest gets what it needs as an argument."
+files: ["src/**"]
+ignores: ["src/cli/main.ts"]
+rule:
+  kind: identifier
+  regex: "^process$"
+---
+# A third-party pack decides what these strings hold, and a raw one can drive the terminal.
+id: raw-json-stringify
+language: TypeScript
+severity: error
+message: "JSON.stringify leaves bidi and C1 characters raw: use quote() from src/format/text.ts."
+files: ["src/**"]
+rule:
+  pattern: JSON.stringify($$$A)

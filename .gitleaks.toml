@@ -1,0 +1,4 @@
+# Read by `just secrets-scan`. Without `useDefault`, this file replaces the
+# default rules and the scan finds nothing.
+[extend]
+useDefault = true

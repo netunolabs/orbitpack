@@ -1,0 +1,26 @@
+// The gate's Biome (step 1). It does not extend the root biome.json, which is the
+// `just lint` correctness gate: repeating the rules would report everything twice.
+{
+  "$schema": "../../../node_modules/@biomejs/biome/configuration_schema.json",
+  "root": true,
+  "vcs": { "enabled": false },
+  "files": { "includes": ["**/src/**/*.ts", "!**/node_modules"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "style": { "noParameterAssign": "error" },
+      "suspicious": { "noEvolvingTypes": "error" },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 15 }
+        },
+        "useMaxParams": { "level": "error", "options": { "max": 4 } },
+        "noUselessUndefined": "error"
+      }
+    }
+  }
+}
