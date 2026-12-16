@@ -57,7 +57,7 @@ npm deprecate orbitpack@0.1.0 "Use 0.1.1: build fails on Windows"
 In this order. The commands need the rights of an owner of the repositories and of the npm package.
 
 1. **The repository.** Create the public repository `netunolabs/orbitpack`. The first commit of `main` has the tag `v0.0.0`, which is where the versions start: `git push --atomic origin main v0.0.0`.
-2. **The repository settings.** `just github-settings` sets the merges, the rulesets, the Actions permissions, the `npm` environment and the security features. Run it again after a change in [`.github/rulesets/`](.github/rulesets) or in the script.
+2. **The repository settings.** `just github-settings` sets the merges, the rulesets, the Actions permissions, the `npm` environment and the security features. Run it again after a change in [`.github/rulesets/`](.github/rulesets) or in the script. Its last step, CodeQL, needs the code on `main`: until the first merge it fails there, with the rest already applied. Run it once more after that merge.
 3. **The tap.** Create the public repository `netunolabs/homebrew-tap`, push its content, and protect `main` from a clone of it: `gh api -X POST repos/netunolabs/homebrew-tap/rulesets --input .github/rulesets/main.json`.
 4. **npm.** Do the [first publish](#first-publish), from the branch that has the code.
 5. **The first release, within 2 days of step 4.** Merge a pull request with a `feat:` title. It releases 0.1.0.
