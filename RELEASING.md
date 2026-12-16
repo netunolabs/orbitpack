@@ -14,7 +14,7 @@ Every push to `main` runs [`ci.yml`](.github/workflows/ci.yml). When all the che
 
 A breaking change is a minor version while orbitpack is in 0.x. For 1.0.0, change `"release": "minor"` to `"major"` in the `breaking` rule of [`.releaserc.json`](.releaserc.json), and merge a breaking change.
 
-`just release-dry-run` shows the next version and its notes. It needs a `GITHUB_TOKEN` and Node 26.13 or newer.
+`just release-dry-run` shows the version and the notes that the commits of the current branch would give. Push the branch first. It needs a `GITHUB_TOKEN` and Node 26.13 or newer.
 
 ## Checking a release
 

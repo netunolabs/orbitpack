@@ -30,14 +30,14 @@ Every change in behavior needs a test. The default is no code comment: [CLAUDE.m
 
 ### Title and description
 
-We squash on merge. The title of the pull request becomes the commit on `main`, and its description becomes the body.
+We squash on merge, and only the title of the pull request becomes the commit on `main`. The description stays in the pull request.
 
 Write the title as a [Conventional Commit](https://www.conventionalcommits.org), such as `fix: accept a prompt that starts with ---`. No check does it for you, and the title decides the next version:
 
 | Title | Release |
 | --- | --- |
 | `feat:` | Minor |
-| Any type with `!`, or `BREAKING CHANGE:` in the description | Minor, while orbitpack is in 0.x |
+| Any type with `!`, such as `fix!:` | Minor, while orbitpack is in 0.x |
 | `fix:`, `perf:`, `revert:` | Patch |
 | `docs:`, `refactor:`, `test:`, `chore:`, `ci:` | None |
 

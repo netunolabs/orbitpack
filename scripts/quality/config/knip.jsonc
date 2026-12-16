@@ -1,4 +1,4 @@
-// Dead code (step 4). "!" marks what ships in the package.
+// Dead code. "!" marks what ships in the package.
 {
   "$schema": "../../../node_modules/knip/schema-jsonc.json",
   "ignoreExportsUsedInFile": true,

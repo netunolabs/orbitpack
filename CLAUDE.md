@@ -47,4 +47,4 @@ Node comes from nvm (version in `.nvmrc`). In a shell that is not interactive it
 
 ## Commits
 
-Conventional Commits. `feat` releases a minor version, `fix`, `perf` and `revert` a patch, and a breaking change (`!`) a minor while orbitpack is in 0.x. The other types release nothing. The title and the description of the pull request become the commit on `main`, so a `BREAKING CHANGE:` line in the description counts.
+Conventional Commits. `feat` releases a minor version, `fix`, `perf` and `revert` a patch, and a breaking change (`!`) a minor while orbitpack is in 0.x. The other types release nothing. Only the title of the pull request becomes the commit on `main`.

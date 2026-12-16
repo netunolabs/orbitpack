@@ -29,6 +29,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       # Only the new commits: those of the PR or of the push. On dispatch, and when the
       # push does not say where it came from (a new branch), the whole history.
       - name: gitleaks
@@ -56,6 +58,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just ci-lint
 
   # The comment lint reads TS with the TypeScript parser, which comes from pnpm.
@@ -73,6 +77,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: just comments
 
@@ -90,6 +96,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: just quality
 
@@ -107,6 +115,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: just check
 
@@ -124,6 +134,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just audit
 
   test:
@@ -149,6 +161,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: just test-all
 
@@ -166,6 +180,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: just pack 0.0.0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -191,6 +207,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: orbitpack-0.0.0
@@ -220,6 +238,8 @@ jobs:
           node-version: ^26.13
           package-manager-cache: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just install
       - run: pnpm exec semantic-release
         env:
@@ -290,6 +310,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.59.0
       - run: just wait-for-tap "$VERSION"
         env:
           VERSION: ${{ needs.release.outputs.version }}

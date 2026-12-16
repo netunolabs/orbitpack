@@ -128,9 +128,9 @@ pack version: build
 test-formula tarball:
     bash scripts/release/test-formula.sh {{ quote(tarball) }}
 
-# Computes the next version and its notes without creating a tag. Needs GITHUB_TOKEN and Node 26.13.
+# The next version and its notes if this branch, already pushed, were main. Needs GITHUB_TOKEN and Node 26.13.
 release-dry-run: _deps
-    pnpm exec semantic-release --dry-run --no-ci
+    pnpm exec semantic-release --dry-run --no-ci --branches "$(git branch --show-current)"
 
 # The released version on HEAD, as `version=X.Y.Z`. Creates its GitHub Release if it is missing.
 release-state:

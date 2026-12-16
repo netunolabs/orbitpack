@@ -1,4 +1,4 @@
-// Orphans, cycles and layers (step 6). Runs from the repository root.
+// Orphans, cycles and layers. Runs from the repository root.
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [

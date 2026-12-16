@@ -1,4 +1,4 @@
-// Size and nesting (step 2): only these rules, or this step would be a second linter.
+// Size and nesting: only these rules, or this step would be a second linter.
 {
   "$schema": "../../../node_modules/oxlint/configuration_schema.json",
   "plugins": [],

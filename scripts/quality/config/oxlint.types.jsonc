@@ -1,4 +1,4 @@
-// Typed rules (step 3), with `oxlint --type-aware` (oxlint-tsgolint).
+// Typed rules, with `oxlint --type-aware` (oxlint-tsgolint).
 {
   "$schema": "../../../node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],

@@ -18,10 +18,10 @@ ruleset() {
   fi
 }
 
-echo "[settings] merges: squash only, and the PR title becomes the commit that semantic-release reads"
+echo "[settings] merges: squash only, and the PR title alone becomes the commit that semantic-release reads"
 api -X PATCH "$repo" -F allow_squash_merge=true -F allow_merge_commit=false \
   -F allow_rebase_merge=false -F delete_branch_on_merge=true \
-  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
+  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
 
 echo "[settings] rulesets: main and tags"
 ruleset main

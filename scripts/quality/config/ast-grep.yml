@@ -1,4 +1,4 @@
-# The house rules (step 6).
+# The house rules.
 id: suppression-without-reason
 language: TypeScript
 severity: error
