@@ -136,16 +136,16 @@ release-dry-run: _deps
 release-state:
     bash scripts/release/release-state.sh
 
-# Waits until the Homebrew tap has this version, for up to 75 minutes.
-wait-for-tap version:
-    bash scripts/release/wait-for-tap.sh {{ quote(version) }}
+# Starts the update of the Homebrew tap to a version that is on npm, and waits for it. Uses your gh login.
+update-tap version:
+    bash scripts/release/update-tap.sh {{ quote(version) }}
 
 # Once, by a maintainer: publishes 0.0.0 on npm and lets ci.yml publish the next ones. `--dry-run` only shows it.
 [positional-arguments]
 first-publish *flags: build
     bash scripts/release/first-publish.sh "$@"
 
-# Applies the settings of the GitHub repository: merges, rulesets, actions, npm environment and security.
+# Applies the settings of the GitHub repository: merges, rulesets, actions, environments and security.
 github-settings:
     bash scripts/release/github-settings.sh
 

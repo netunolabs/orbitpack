@@ -35,14 +35,16 @@ api -X PUT "$repo/actions/permissions/workflow" -f default_workflow_permissions=
 api -X PUT "$repo/actions/permissions/fork-pr-contributor-approval" \
   -f approval_policy=all_external_contributors
 
-echo "[settings] environment npm: only from main"
-api -X PUT "$repo/environments/npm" --input - <<'JSON'
+echo "[settings] environments npm and homebrew: only from main"
+for environment in npm homebrew; do
+  api -X PUT "$repo/environments/$environment" --input - <<'JSON'
 { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
 JSON
-policies=$repo/environments/npm/deployment-branch-policies
-if ! gh api "$policies" --jq '.branch_policies[].name' | grep -qx main; then
-  api -X POST "$policies" -f name=main -f type=branch
-fi
+  policies=$repo/environments/$environment/deployment-branch-policies
+  if ! gh api "$policies" --jq '.branch_policies[].name' | grep -qx main; then
+    api -X POST "$policies" -f name=main -f type=branch
+  fi
+done
 
 echo "[settings] security: immutable releases, private reports, Dependabot, secrets and CodeQL"
 api -X PUT "$repo/immutable-releases"
