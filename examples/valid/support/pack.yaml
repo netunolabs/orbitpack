@@ -1,0 +1,9 @@
+format: 1
+name: support
+version: 1.2.0
+description: >-
+  Agents that sort customer messages and draft replies
+  in English, Español and 日本語. A person sends the replies.
+agents:
+  - reply
+  - triage

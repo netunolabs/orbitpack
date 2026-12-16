@@ -1,0 +1,4 @@
+✗ examples/invalid/number-version: 1 problem
+
+  pack.yaml:3  version must be text, and YAML reads 1.0 as a number: write 1.0.0
+

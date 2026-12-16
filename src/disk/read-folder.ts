@@ -8,13 +8,22 @@ import {
   PROMPT_FILE,
   promptPath,
 } from "../format/content.ts"
-import { MAX_MANIFEST_BYTES, MAX_PROMPT_BYTES } from "../format/limits.ts"
+import {
+  MAX_MANIFEST_BYTES,
+  MAX_PACK_BYTES,
+  MAX_PROMPT_BYTES,
+  TOO_LARGE,
+} from "../format/limits.ts"
+import type { ManifestReading } from "../format/manifest.ts"
 import { MANIFEST_PATH } from "../format/manifest-yaml.ts"
 import { readManifestOf } from "../format/pack.ts"
 import { invalid, type Problem, type Result } from "../format/problem.ts"
 import { readBytes } from "./read-bytes.ts"
 
 type Kind = "file" | "folder"
+
+/** What Node gives for the bytes of a name that it cannot read. A name with it does not open the entry. */
+const NOT_UTF8 = "\uFFFD"
 
 /** The names come from the listing: opening `pack.yaml` also finds `Pack.yaml` on a disk that ignores case. */
 async function visible(folder: string): Promise<Dirent[]> {
@@ -27,16 +36,21 @@ function isBuiltPack(entry: Dirent): boolean {
 }
 
 function whyRefused(entry: Dirent, expected: Kind | undefined): string {
+  if (entry.name.includes(NOT_UTF8)) return "has a name that is not valid UTF-8"
   if (entry.isSymbolicLink()) return "is a symbolic link"
   if (!entry.isFile() && !entry.isDirectory()) return "is a special file"
   return expected ? `is not a ${expected}` : "is not part of the pack format"
 }
+
+/** What is at `pack.yaml` is already a problem, so it is not also missing. */
+const REFUSED_MANIFEST: ManifestReading = { problems: [], unknownFormat: false }
 
 class FolderReader {
   readonly files = new Map<string, Uint8Array>()
   readonly agentFolders = new Set<string>()
   readonly problems: Problem[] = []
   readonly #root: string
+  #size = 0
 
   constructor(root: string) {
     this.#root = root
@@ -45,7 +59,7 @@ class FolderReader {
   /** Says whether the entry is what the format expects there, and reports it when it is not. */
   #accept(path: string, entry: Dirent, expected: Kind | undefined): boolean {
     const matches = expected === "file" ? entry.isFile() : entry.isDirectory()
-    if (expected && matches) return true
+    if (expected && matches && !entry.name.includes(NOT_UTF8)) return true
     this.problems.push({ path, message: whyRefused(entry, expected) })
     return false
   }
@@ -55,8 +69,10 @@ class FolderReader {
       limit,
       followLinks: false,
     })
-    if (bytes) this.files.set(path, bytes)
-    else this.problems.push({ path, message: "is a special file" })
+    if (bytes) {
+      this.files.set(path, bytes)
+      this.#size += bytes.byteLength
+    } else this.problems.push({ path, message: "is a special file" })
   }
 
   async #agent(slug: string): Promise<void> {
@@ -73,6 +89,7 @@ class FolderReader {
 
   async #agents(): Promise<void> {
     for (const entry of await visible(join(this.#root, AGENTS_FOLDER))) {
+      if (this.#size > MAX_PACK_BYTES) return
       const path = `${AGENTS_FOLDER}/${entry.name}`
       if (this.#accept(path, entry, "folder")) await this.#agent(entry.name)
     }
@@ -84,7 +101,8 @@ class FolderReader {
     if (manifest && this.#accept(MANIFEST_PATH, manifest, "file")) {
       await this.#read(MANIFEST_PATH, MAX_MANIFEST_BYTES)
     }
-    const reading = readManifestOf(this.files)
+    const refused = this.problems.length > 0
+    const reading = refused ? REFUSED_MANIFEST : readManifestOf(this.files)
     if (reading.unknownFormat) return invalid(...reading.problems)
 
     for (const entry of entries) {
@@ -92,6 +110,8 @@ class FolderReader {
       const expected = entry.name === AGENTS_FOLDER ? "folder" : undefined
       if (this.#accept(entry.name, entry, expected)) await this.#agents()
     }
+    // The rest was not read, so that a folder of any size fits in memory.
+    if (this.#size > MAX_PACK_BYTES) return invalid({ message: TOO_LARGE })
     return checkContent(reading, this)
   }
 }

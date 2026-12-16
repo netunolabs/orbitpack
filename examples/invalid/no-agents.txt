@@ -1,0 +1,4 @@
+✗ examples/invalid/no-agents: 1 problem
+
+  pack.yaml:4  agents must have at least one agent
+

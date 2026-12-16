@@ -1,0 +1,4 @@
+✗ examples/invalid/unlisted-agent: 1 problem
+
+  agents/editor  agent "editor" is not in the agents list of pack.yaml
+

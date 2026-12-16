@@ -1,0 +1,4 @@
+✗ examples/invalid/missing-prompt: 1 problem
+
+  agents/writer/prompt.md  is missing
+

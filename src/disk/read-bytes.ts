@@ -18,16 +18,15 @@ export async function readBytes(
     (followLinks ? 0 : (constants.O_NOFOLLOW ?? 0))
   const file = await open(path, flags)
   try {
-    const stats = await file.stat()
-    if (!stats.isFile()) return undefined
-    const buffer = new Uint8Array(Math.min(stats.size, limit) + 1)
+    if (!(await file.stat()).isFile()) return undefined
+    const buffer = new Uint8Array(limit + 1)
     let filled = 0
     while (filled < buffer.byteLength) {
       const { bytesRead } = await file.read(buffer, filled)
       if (bytesRead === 0) break
       filled += bytesRead
     }
-    return buffer.subarray(0, filled)
+    return buffer.slice(0, filled)
   } finally {
     await file.close()
   }

@@ -1,0 +1,4 @@
+✗ examples/invalid/duplicate-field: 1 problem
+
+  pack.yaml:4  version is in the manifest more than once
+

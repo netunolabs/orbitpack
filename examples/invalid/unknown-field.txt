@@ -1,0 +1,4 @@
+✗ examples/invalid/unknown-field: 1 problem
+
+  pack.yaml:4  "author" is not a field of format 1
+

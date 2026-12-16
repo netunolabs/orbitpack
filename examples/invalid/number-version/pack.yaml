@@ -1,0 +1,5 @@
+format: 1
+name: newsletter
+version: 1.0
+agents:
+  - writer

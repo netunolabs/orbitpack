@@ -7,6 +7,7 @@ const TRAILER_BYTES = 8
 const OS_BYTE = 9
 const UNKNOWN_OS = 255
 const CHUNK_BYTES = 1024
+const MAX_HEAD_RATIO = 4
 
 /** fflate, because the zlib in Node compresses differently on each CPU and the same files must give the same bytes. */
 export function gzip(bytes: Uint8Array): Uint8Array {
@@ -43,7 +44,7 @@ export function gunzip(file: Uint8Array, limit: number): Result<Uint8Array> {
   if (file[0] !== 0x1f || file[1] !== 0x8b || file[2] !== 8) {
     return invalid({ message: "is not a gzip file" })
   }
-  if (file[3] !== 0) {
+  if (file[3]) {
     return invalid({ message: "has optional fields in the gzip header" })
   }
   const inflated = inflate(file.subarray(HEADER_BYTES), limit)
@@ -69,6 +70,8 @@ export function gunzip(file: Uint8Array, limit: number): Result<Uint8Array> {
 
 /** The first decompressed bytes of any gzip file, or fewer when it ends or breaks before that. */
 export function gunzipStart(file: Uint8Array, length: number): Uint8Array {
+  // fflate reads the header again at each chunk, so a file name that never ends would take minutes.
+  const head = file.subarray(0, MAX_HEAD_RATIO * length)
   const start = new Uint8Array(length)
   let filled = 0
   const stream = new Gunzip((chunk) => {
@@ -79,10 +82,10 @@ export function gunzipStart(file: Uint8Array, length: number): Uint8Array {
   try {
     for (
       let at = 0;
-      at < file.byteLength && filled < length;
+      at < head.byteLength && filled < length;
       at += CHUNK_BYTES
     ) {
-      stream.push(file.subarray(at, at + CHUNK_BYTES))
+      stream.push(head.subarray(at, at + CHUNK_BYTES))
     }
   } catch {
     return start.subarray(0, filled)

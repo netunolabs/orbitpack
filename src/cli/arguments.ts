@@ -25,7 +25,8 @@ function parse(args: readonly string[]) {
       },
     })
   } catch (error) {
-    throw new UsageError(error instanceof Error ? error.message : "")
+    const message = error instanceof Error ? error.message : ""
+    throw new UsageError(message.replaceAll("\n", " "))
   }
 }
 
@@ -45,6 +46,7 @@ export function readCommand(args: readonly string[]): Command {
   if (values.version) return { name: "version" }
 
   const [name, ...paths] = positionals
+  if (paths.includes("")) throw new UsageError("the path is empty")
   if (name === "build") return build(paths, values.output)
   if (values.output !== undefined) {
     throw new UsageError("only build takes --output")

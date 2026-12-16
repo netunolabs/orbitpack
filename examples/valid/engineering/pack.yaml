@@ -1,0 +1,8 @@
+format: 1
+name: engineering
+version: 2.0.0-rc.1+build.7
+description: Agents for a software team, from the review of a change to the notes of a release.
+agents:
+  - "500" # Quotes keep a slug of digits from being read as a number.
+  - code-review
+  - release-notes

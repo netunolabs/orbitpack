@@ -52,7 +52,7 @@ agents:
 
 A pack is identified by `name` and `version`, compared character by character. The name of the folder or of the `.pack` file means nothing.
 
-The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. It MUST NOT have directives, duplicate keys, anchors, aliases or tags.
+The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. It MUST NOT have directives, duplicate keys, anchors, aliases or tags. It MUST NOT write one character as two surrogate escapes, such as `\uD83D\uDE00`: YAML readers disagree on it.
 
 Apart from `format`, every value is a string, and nothing is converted. A plain `1.0`, `123` or `true`, or an empty value, is not a string. Write `version: 1.0.0`, and quote a slug such as `"123"`.
 
@@ -105,7 +105,7 @@ A writer SHOULD set the time in the gzip header to `0` and the operating system 
 
 `format` goes up whenever the format changes, including when it gains a field or a folder.
 
-Every version keeps this: `pack.yaml` is a YAML mapping of at most 64 KiB with an integer `format`, and in a `.pack` file it is the first entry of a tar archive compressed with gzip. A reader looks at `format` before any other rule. When it does not know that version, it MUST refuse the pack and give that as the only reason.
+Every version keeps this: `pack.yaml` follows the rules in [Text](#text) and is a YAML mapping of at most 64 KiB, with `format` as an integer in decimal digits. In a `.pack` file it is the first entry of a tar archive compressed with gzip. A reader looks at `format` before any other rule. When it does not know that version, it MUST refuse the pack and give that as the only reason.
 
 A pack is checked against the rules of the `format` it declares, even by a reader that knows newer ones. A reader that knows format N SHOULD also read the older ones.
 

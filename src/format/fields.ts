@@ -17,7 +17,7 @@ const NOT_PLAIN = /[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u
 type Check = (value: string) => string | undefined
 
 export const checkSlug: Check = (value) => {
-  if (value.length > MAX_SLUG_CHARS) {
+  if ([...value].length > MAX_SLUG_CHARS) {
     return `${quote(value)} has more than ${MAX_SLUG_CHARS} characters`
   }
   if (!SLUG.test(value)) {
@@ -29,7 +29,7 @@ export const checkSlug: Check = (value) => {
 }
 
 export const checkVersion: Check = (value) => {
-  if (value.length > MAX_VERSION_CHARS) {
+  if ([...value].length > MAX_VERSION_CHARS) {
     return `has more than ${MAX_VERSION_CHARS} characters`
   }
   return SEMVER.test(value)

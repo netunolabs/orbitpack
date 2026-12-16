@@ -104,7 +104,11 @@ function readAgents(
   for (const item of field.value.items) {
     const line = reader.line(item)
     const slug = readText(reader, "agent", { line, value: item })
-    if (slug === undefined) continue
+    if (slug === undefined) {
+      // Listed all the same, or its folder would seem to be missing from the list.
+      if (isScalar(item) && item.source) agents.set(item.source, line)
+      continue
+    }
     const wrong = checkSlug(slug)
     if (wrong) reader.add(`agent ${wrong}`, line)
     else if (agents.has(slug)) {
@@ -162,13 +166,5 @@ export function readManifest(bytes: Uint8Array): ManifestReading {
   }
   const text = decodeText(path, bytes)
   if (!text.ok) return unreadable(...text.problems)
-  try {
-    return readFields(new ManifestReader(text.value))
-  } catch (error) {
-    // The YAML parser is recursive: thousands of nested brackets end its stack.
-    if (error instanceof RangeError) {
-      return unreadable({ path, message: "is nested too deeply" })
-    }
-    throw error
-  }
+  return readFields(new ManifestReader(text.value))
 }

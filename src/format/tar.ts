@@ -7,7 +7,7 @@ const REGULAR_FILE = "0"
 const ASCII = new TextEncoder()
 export const WRONG_ENCODING =
   "has a tar archive that is not encoded as the format requires: build it again from its folder"
-const LATIN1 = new TextDecoder("latin1")
+const UTF8 = new TextDecoder("utf-8", { ignoreBOM: true })
 
 export type Files = ReadonlyMap<string, Uint8Array>
 
@@ -78,9 +78,9 @@ type Header = {
 
 function readHeader(header: Uint8Array): Header | undefined {
   const field = (start: number, end: number) =>
-    LATIN1.decode(header.subarray(start, end)).replace(/\0.*$/s, "")
+    UTF8.decode(header.subarray(start, end)).replace(/\0.*$/s, "")
   const size = field(124, 136)
-  if (field(257, 262) !== "ustar" || !/^[0-7]{11}$/.test(size)) return undefined
+  if (!/^[0-7]+ *$/.test(size)) return undefined
   return {
     path: field(0, 100),
     size: Number.parseInt(size, 8),
@@ -108,7 +108,6 @@ export function readTar(tar: Uint8Array): Result<Files> {
       return invalid({ message: `has ${quote(path)} more than once` })
     }
     const start = offset + BLOCK
-    if (size > tar.byteLength - start) break
     files.set(path, tar.subarray(start, start + size))
     offset = start + padded(size)
   }

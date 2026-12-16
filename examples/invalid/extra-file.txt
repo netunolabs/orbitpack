@@ -1,0 +1,4 @@
+✗ examples/invalid/extra-file: 1 problem
+
+  README.md  is not part of the pack format
+

@@ -1,0 +1,4 @@
+✗ examples/invalid/empty-prompt: 1 problem
+
+  agents/writer/prompt.md  is empty
+

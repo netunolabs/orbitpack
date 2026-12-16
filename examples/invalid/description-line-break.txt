@@ -1,0 +1,4 @@
+✗ examples/invalid/description-line-break: 1 problem
+
+  pack.yaml:4  description has a line break: keep it on one line (in YAML, use ">-" instead of ">" or "|")
+

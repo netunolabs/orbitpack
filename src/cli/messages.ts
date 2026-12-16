@@ -1,6 +1,6 @@
 import type { Pack } from "../format/content.ts"
 import type { Problem } from "../format/problem.ts"
-import { escapeText, quote } from "../format/text.ts"
+import { escapeText } from "../format/text.ts"
 
 const MAX_PROBLEMS = 50
 const PLAIN_PATH = /^[A-Za-z0-9._/-]+$/
@@ -26,10 +26,19 @@ function count(total: number, one: string): string {
   return `${total} ${one}${total === 1 ? "" : "s"}`
 }
 
+/** quote() cuts a long value, and the end of a path is what tells it apart. */
+function quotePath(path: string): string {
+  return `"${escapeText(path)}"`
+}
+
 /** A strange name is quoted, so that no line starts with text that a terminal or a CI reads as a command. */
+function showPath(path: string): string {
+  return PLAIN_PATH.test(path) ? path : quotePath(path)
+}
+
 function place({ path, line }: Problem): string {
   if (path === undefined) return ""
-  const shown = PLAIN_PATH.test(path) ? path : quote(path)
+  const shown = showPath(path)
   return line === undefined ? `${shown}  ` : `${shown}:${line}  `
 }
 
@@ -57,8 +66,8 @@ export function builtMessage(
   bytes: number,
   sha256: string,
 ): string {
-  const size = `${(bytes / 1024).toFixed(1)} KB`
-  return `  ${escapeText(path)}  ${size}  sha256:${sha256}\n`
+  const size = `${(bytes / 1024).toFixed(1)} KiB`
+  return `  ${showPath(path)}  ${size}  sha256:${sha256}\n`
 }
 
 const FAILURES: Readonly<Record<string, string>> = {
@@ -74,7 +83,7 @@ export function diskMessage(error: unknown): string {
   if (!(error instanceof Error)) return String(error)
   const { code, path } = error as NodeJS.ErrnoException
   const failure = FAILURES[code ?? ""]
-  return failure && path ? `${failure} ${quote(path)}` : error.message
+  return failure && path ? `${failure} ${quotePath(path)}` : error.message
 }
 
 export function failureMessage(message: string): string {

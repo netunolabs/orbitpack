@@ -1,5 +1,5 @@
 import { checkSlug } from "./fields.ts"
-import { MAX_PACK_BYTES, MAX_PROMPT_BYTES } from "./limits.ts"
+import { MAX_PACK_BYTES, MAX_PROMPT_BYTES, TOO_LARGE } from "./limits.ts"
 import type { Manifest, ManifestReading } from "./manifest.ts"
 import { MANIFEST_PATH } from "./manifest-yaml.ts"
 import { invalid, type Problem, type Result, valid } from "./problem.ts"
@@ -99,7 +99,7 @@ export function checkContent(
     else problems.push(...prompt.problems)
   }
   if (tarSize(files) > MAX_PACK_BYTES) {
-    problems.push({ message: "is larger than 10 MiB" })
+    problems.push({ message: TOO_LARGE })
   }
   if (problems.length > 0 || !manifest) {
     return invalid(...problems.sort(byPlace))

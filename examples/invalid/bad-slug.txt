@@ -1,0 +1,4 @@
+✗ examples/invalid/bad-slug: 1 problem
+
+  pack.yaml:2  name "Weekly Newsletter" is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"
+

@@ -1,6 +1,6 @@
 import { agentOf, type Content, checkContent, type Pack } from "./content.ts"
 import { gunzip, gunzipStart, gzip } from "./gzip.ts"
-import { MAX_MANIFEST_BYTES, MAX_PACK_BYTES } from "./limits.ts"
+import { MAX_MANIFEST_BYTES, MAX_PACK_BYTES, TOO_LARGE } from "./limits.ts"
 import { type ManifestReading, readManifest } from "./manifest.ts"
 import { MANIFEST_PATH } from "./manifest-yaml.ts"
 import { invalid, type Problem, type Result, valid } from "./problem.ts"
@@ -66,7 +66,7 @@ export function decodePack(file: Uint8Array): Result<Pack> {
   const unknown = declaresUnknownFormat(file)
   if (unknown) return invalid(...unknown)
   if (file.byteLength > MAX_PACK_BYTES) {
-    return invalid({ message: "is larger than 10 MiB" })
+    return invalid({ message: TOO_LARGE })
   }
   const tar = gunzip(file, MAX_PACK_BYTES)
   if (!tar.ok) return tar

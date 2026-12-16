@@ -1,0 +1,4 @@
+✗ examples/invalid/duplicate-agent: 1 problem
+
+  pack.yaml:6  agent "writer" is in the list more than once
+

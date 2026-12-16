@@ -1,0 +1,5 @@
+✗ examples/invalid/yaml-alias: 2 problems
+
+  pack.yaml:2  has a YAML anchor, &name
+  pack.yaml:4  has a YAML alias, *name
+

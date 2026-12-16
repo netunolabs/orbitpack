@@ -2,8 +2,8 @@ import { invalid, type Result, valid } from "./problem.ts"
 
 const BYTE_ORDER_MARK = "\uFEFF"
 const FORBIDDEN_CONTROL = /[^\P{Cc}\t\n\r]/u
-/** What can move the cursor, hide or reorder text in a terminal. */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu
+/** What can move the cursor, hide or reorder text in a terminal, and `##[`, a command in a GitHub Actions log. */
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|#(?=#\[)/gu
 const MAX_QUOTED_CHARS = 80
 
 function codePoint(char: string): string {
@@ -15,14 +15,16 @@ export function escapeText(text: string): string {
   return text.replace(UNSAFE, (char) => `\\u{${codePoint(char)}}`)
 }
 
+export function shorten(text: string, maxChars: number): string {
+  const chars = [...text]
+  return chars.length > maxChars
+    ? `${chars.slice(0, maxChars).join("")}…`
+    : text
+}
+
 /** Text that comes from a pack, made safe to print inside a message. */
 export function quote(text: string): string {
-  const chars = [...text]
-  const cut =
-    chars.length > MAX_QUOTED_CHARS
-      ? `${chars.slice(0, MAX_QUOTED_CHARS).join("")}…`
-      : text
-  return `"${escapeText(cut)}"`
+  return `"${escapeText(shorten(text, MAX_QUOTED_CHARS))}"`
 }
 
 export function decodeText(path: string, bytes: Uint8Array): Result<string> {

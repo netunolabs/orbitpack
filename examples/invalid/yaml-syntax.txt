@@ -1,0 +1,4 @@
+✗ examples/invalid/yaml-syntax: 1 problem
+
+  pack.yaml:5  is not valid YAML: Tabs are not allowed as indentation
+
