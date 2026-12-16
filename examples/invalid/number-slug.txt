@@ -1,0 +1,4 @@
+✗ examples/invalid/number-slug: 1 problem
+
+  pack.yaml:5  agent must be text, and YAML reads 2026 as a number: write "2026", with quotes
+

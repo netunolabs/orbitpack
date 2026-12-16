@@ -1,0 +1,4 @@
+✗ examples/invalid/description-colon: 1 problem
+
+  pack.yaml:4  has a colon inside a value, or a line with the wrong indentation: put the value in quotes, or align the line
+

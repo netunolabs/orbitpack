@@ -1,0 +1,9 @@
+format: 1
+name: marketing
+version: 1.0.0
+description: Agents that draft ads, social posts, search pages and newsletters for a person to review.
+agents:
+  - ads
+  - email-newsletter
+  - seo
+  - social-media

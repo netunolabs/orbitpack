@@ -1,0 +1,13 @@
+✗ examples/invalid/many-problems: 10 problems
+
+  pack.yaml:2  name "Weekly Newsletter" is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"
+  pack.yaml:3  version "v1.0" is not a full SemVer version, such as "1.0.0"
+  pack.yaml:4  description is empty: write it or remove the field
+  pack.yaml:5  "author" is not a field of format 1
+  pack.yaml:8  agent "fact_checker" is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"
+  pack.yaml:9  agent "editor" is in the list, but there is no agents/editor
+  agents/proofreader  agent "proofreader" is not in the agents list of pack.yaml
+  agents/writer/notes.txt  is not part of the pack format
+  agents/writer/prompt.md  is empty
+  logo.svg  is not part of the pack format
+

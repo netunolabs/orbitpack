@@ -1,0 +1,6 @@
+format: 1
+name: marketing
+version: 1.0.0
+description: "Agents for \"paid\" and \"organic\"
+agents:
+  - ads

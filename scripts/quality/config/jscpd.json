@@ -1,0 +1,7 @@
+{
+  "minTokens": 50,
+  "format": ["typescript"],
+  "ignore": ["**/node_modules/**"],
+  "reporters": ["console"],
+  "gitignore": true
+}

@@ -1,0 +1,6 @@
+format: 1
+name: newsletter
+version: 1.0.0
+author: Example Team
+agents:
+  - writer

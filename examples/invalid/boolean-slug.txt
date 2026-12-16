@@ -1,0 +1,4 @@
+✗ examples/invalid/boolean-slug: 1 problem
+
+  pack.yaml:5  agent is not text for every YAML reader: write "no", with quotes
+

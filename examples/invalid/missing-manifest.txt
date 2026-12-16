@@ -1,0 +1,4 @@
+✗ examples/invalid/missing-manifest: 1 problem
+
+  pack.yaml  is missing
+

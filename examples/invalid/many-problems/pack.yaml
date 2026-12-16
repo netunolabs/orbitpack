@@ -1,0 +1,9 @@
+format: 1
+name: Weekly Newsletter
+version: v1.0
+description: ""
+author: Example Team
+agents:
+  - writer
+  - fact_checker
+  - editor

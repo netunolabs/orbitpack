@@ -1,0 +1,4 @@
+✗ examples/invalid/control-character: 1 problem
+
+  agents/writer/prompt.md:4  has the control character U+000C
+
