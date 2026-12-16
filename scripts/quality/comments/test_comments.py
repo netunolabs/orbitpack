@@ -133,7 +133,7 @@ class Rules(unittest.TestCase):
     def test_acronyms_and_codes_are_not_a_headline(self):
         self.assertEqual(rules_of("a.ts", "// HTTP API URL: it answers 404.\nf()\n"), [])
         self.assertEqual(rules_of("a.ts", "// UI AND API show the same.\nf()\n"), [])
-        self.assertEqual(rules_of("a.ts", "// E2E CSRF OK only with the origin.\nf()\n"), [])
+        self.assertEqual(rules_of("a.ts", "// E2E CLI OK only with the flag.\nf()\n"), [])
         self.assertEqual(rules_of("a.ts", "// TS6189 TS1308 CI: they appear without the flag.\nf()\n"), [])
 
     def test_todo_needs_a_ref(self):

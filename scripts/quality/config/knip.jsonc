@@ -9,10 +9,11 @@
     "scripts/**/*.{mjs,cjs}"
   ],
   "project": ["src/**/*.ts!", "tests/**/*.ts", "scripts/**/*.{mjs,cjs}"],
-  // They run from the justfile and the quality scripts, which knip does not read.
+  // They run from the justfile, the quality scripts and semantic-release, which knip does not read.
   "ignoreDependencies": [
     "@ast-grep/cli",
     "@biomejs/biome",
+    "@semantic-release/*",
     "dependency-cruiser",
     "jscpd",
     "oxlint",
