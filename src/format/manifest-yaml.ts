@@ -17,7 +17,7 @@ import {
 } from "yaml"
 import { FORMAT } from "./limits.ts"
 import type { Problem } from "./problem.ts"
-import { codePoint, escapeText, quote, shorten } from "./text.ts"
+import { escapeText, quote, shorten } from "./text.ts"
 import {
   disputedCharacter,
   disputedSource,
@@ -136,26 +136,28 @@ export class ManifestReader {
       : this.#source(key)
   }
 
-  /** The library is more lenient than YAML with these two, and other readers are not. */
+  /** The library is more lenient than YAML with these, and other readers are not. */
   #checkLayout(root: Root, key: ParsedNode, value: ParsedNode | null): void {
-    if (!/^[ \t]*:/.test(this.#text.slice(key.range[1]))) {
+    const after = this.#text.slice(key.range[1])
+    if (this.#source(key).includes("\n")) {
+      this.add("has a field name in more than one line", this.line(key))
+    } else if (!/^ *:/.test(after)) {
       this.add("has a field name without its colon beside it", this.line(key))
+    } else if (
+      isScalar(key) &&
+      key.type === "PLAIN" &&
+      /^ *:[[{]/.test(after)
+    ) {
+      this.add("has no space after the colon", this.line(key))
     }
     if (root.flow || !isCollection(value) || !value.flow) return
     const closing = this.#lines.linePos(value.range[1] - 1)
-    if (closing.line === this.#lines.linePos(value.range[0]).line) return
-    // Only spaces count as indentation: a tab does not.
-    const spaces = /^ */.exec(this.#lineText(closing.line))?.[0].length ?? 0
-    if (spaces < this.#lines.linePos(root.range[0]).col) {
+    if (closing.col <= this.#lines.linePos(root.range[0]).col) {
       this.add(
         "has a closing bracket that is not indented: put spaces before it",
         closing.line,
       )
     }
-  }
-
-  #lineText(line: number): string {
-    return this.#text.slice(this.#lines.lineStarts[line - 1])
   }
 
   fields(root: Root): Map<string, Field> {
@@ -180,8 +182,7 @@ export class ManifestReader {
     const character = disputedCharacter(this.#text)
     if (character) {
       const { line } = this.#lines.linePos(character.index)
-      const message = `has the character U+${codePoint(character[0])}: YAML readers do not agree on it`
-      this.add(message, line)
+      this.add(character.message, line)
     }
     for (const offset of this.#parsed?.directives ?? []) {
       const { line } = this.#lines.linePos(offset)

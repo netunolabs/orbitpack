@@ -68,12 +68,37 @@ describe("the YAML that readers do not agree on", () => {
   })
 
   it.each([
+    ["after the colon", MANIFEST.replace(": ", ":\t"), 1],
+    ["after a value", MANIFEST.replace("1.0.0", "1.0.0\t"), 3],
+    ["after a hyphen", MANIFEST.replace("- ", "-\t"), 5],
+    ["before a bracket", manifestText({ agents: "[\n  ads\n\t]" }), 6],
+    ["in a comment", `${MANIFEST}#\tads\n`, 6],
+    ["in an empty line", `${MANIFEST}\t`, 6],
+    ["in quotes", manifestText({ description: '"Ads\\\n \tfor all"' }), 7],
+  ])("refuses a tab %s", (_, text, line) => {
+    expect(manifestReasons(text)).toEqual([
+      `pack.yaml:${line} has a tab: use spaces`,
+    ])
+  })
+
+  it("refuses a field name in more than one line", () => {
+    const text = `{"format": 1, "version": "1.0.0", "agents": [ads],\n"na\\\nme": a}`
+    expect(manifestReasons(text)).toEqual([
+      "pack.yaml:2 has a field name in more than one line",
+    ])
+  })
+
+  it("refuses a list right after the colon, in braces", () => {
+    const text = (agents: string) =>
+      `{format: 1, name: a, version: 1.0.0,\n${agents}:[ads]}`
+    expect(manifestReasons(text("agents"))).toEqual([
+      "pack.yaml:2 has no space after the colon",
+    ])
+    expect(manifestReasons(text('"agents"'))).toEqual([])
+  })
+
+  it.each([
     ["a list", manifestText({ agents: "[\n  ads\n]" }), [`6 ${BRACKET}`]],
-    [
-      "a list that ends after a tab",
-      manifestText({ agents: "[\n  ads\n\t]" }),
-      [`6 ${BRACKET}`],
-    ],
     [
       "a list in an indented manifest",
       ` ${manifestText({ agents: "[\n   ads\n ]" }).replace(/\n(?=[a-z])/g, "\n ")}`,
@@ -96,7 +121,6 @@ describe("the YAML that readers do not agree on", () => {
   it.each([
     ["one space", manifestText({ agents: "[\n  ads\n ]" })],
     ["the last agent", manifestText({ agents: "[\n  ads]" })],
-    ["a tab after a space", manifestText({ agents: "[\n  ads\n \t]" })],
     [
       "a manifest in braces",
       `{\n"format": 1, "name": "a", "version": "1.0.0", "agents": [\n"ads"\n]\n}`,

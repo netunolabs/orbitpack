@@ -1,13 +1,17 @@
+import { codePoint } from "./text.ts"
+
 /** Some YAML readers refuse it, and others join two of them into one character. */
 const SURROGATE_ESCAPE = /(?<!\\)(?:\\\\)*\\(?:u|U0000)[dD][89a-fA-F]/
 /** For YAML, the empty line after a backslash is a line break. The library reads a space. */
-const ESCAPED_EMPTY_LINE = /(?<!\\)(?:\\\\)*\\\n[ \t]*\n/
+const ESCAPED_EMPTY_LINE = /(?<!\\)(?:\\\\)*\\\n *\n/
 /** The library takes an escaped quote for the closing one when the text ends there. */
 const CLOSED = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')$/s
 /** The library drops the spaces of the last lines, and other readers keep them. */
 const BLOCK_INDENTATION = /^[|>][-+]?[1-9]/
-/** Some YAML readers end the line at the first two, and refuse the others. */
-const CHARACTER = /[\u2028\u2029\uFEFF\uFFFE\uFFFF]/
+/** Some YAML readers end the line at U+2028 and U+2029, and refuse the others. */
+const CHARACTER = /[\t\u2028\u2029\uFEFF\uFFFE\uFFFF]/
+
+type Dispute = { readonly index: number; readonly message: string }
 
 export const UNCLOSED_QUOTE =
   "has a quote that opens on this line or above it, and never closes"
@@ -15,14 +19,21 @@ export const UNCLOSED_QUOTE =
 /** The types of YAML 1.1 that YAML 1.2 reads as text. Many readers still follow the older version. */
 const YAML_1_1: readonly RegExp[] = [
   /^(?:y|n|yes|no|on|off|=|<<)$/i,
-  /^\d{4}-\d{1,2}-\d{1,2}(?:(?:t|[ \t]+)\d{1,2}:\d{2}:\d{2}(?:\.\d*)?[ \t]*(?:z|[-+]\d{1,2}(?::?\d{2})?)?)?$/i,
+  /^\d{4}-\d{1,2}-\d{1,2}(?:(?:t| +)\d{1,2}:\d{2}:\d{2}(?:\.\d*)? *(?:z|[-+]\d{1,2}(?::?\d{2})?)?)?$/i,
   /^[-+]?(?:0b[01_]+|0o[0-7_]+|0x[\da-f_]+)$/i,
   /^[-+]?\d[\d_]*(?::[0-5]?\d)+(?:\.[\d_]*)?$/,
   /^[-+]?(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:e[-+]?\d+)?$/i,
 ]
 
-export function disputedCharacter(text: string): RegExpExecArray | null {
-  return CHARACTER.exec(text)
+export function disputedCharacter(text: string): Dispute | undefined {
+  const found = CHARACTER.exec(text)
+  if (!found) return undefined
+  const [char] = found
+  const message =
+    char === "\t"
+      ? "has a tab: use spaces"
+      : `has the character U+${codePoint(char)}: YAML readers do not agree on it`
+  return { index: found.index, message }
 }
 
 /** What is wrong with a value as it is written in the file, when YAML readers do not agree on it. */

@@ -54,8 +54,9 @@ A pack is identified by `name` and `version`, compared character by character. T
 
 The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. YAML readers disagree on some of YAML, so the manifest MUST NOT have:
 
+- tabs, not even in a comment;
 - directives, duplicate keys, anchors, aliases or tags;
-- a field name without its colon beside it, on the same line;
+- a field name in more than one line, or without its colon beside it;
 - surrogate escapes, such as `\uD83D`, not even as a pair that makes one character;
 - a block of text with an indentation number, such as `|2`;
 - the characters U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF, unless they are written as escapes.
@@ -67,7 +68,7 @@ Many tools still read YAML 1.1, where more plain values are not strings. These v
 | Plain value | Pattern |
 | --- | --- |
 | Words, such as `no` | `y`, `n`, `yes`, `no`, `on`, `off`, `=`, `<<` |
-| Dates, such as `2024-01-15` | `[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}`, alone or with a time: `([Tt]\|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(\.[0-9]*)?[ \t]*(Z\|[-+][0-9]{1,2}(:?[0-9]{2})?)?` |
+| Dates, such as `2024-01-15` | `[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}`, alone or with a time: `(T\| +)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(\.[0-9]*)? *(Z\|[-+][0-9]{1,2}(:?[0-9]{2})?)?` |
 | Numbers in another base, such as `0b1` | `[-+]?(0b[01_]+\|0o[0-7_]+\|0x[0-9a-f_]+)` |
 | Numbers with colons, such as `12:30` | `[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?` |
 | Numbers with underscores, such as `1_000` | `[-+]?([0-9][0-9_]*(\.[0-9_]*)?\|\.[0-9][0-9_]*)(e[-+]?[0-9]+)?` |

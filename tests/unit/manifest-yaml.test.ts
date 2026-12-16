@@ -41,13 +41,13 @@ function readFast(text: string): ManifestReading {
 describe("the YAML of pack.yaml", () => {
   it.each([
     ["JSON", JSON.stringify(READ)],
-    ["JSON indented with tabs", JSON.stringify(READ, null, "\t")],
+    ["JSON in many lines", JSON.stringify(READ, null, 2)],
     ["a document between markers", `--- # pack\n${MANIFEST}...\n`],
     ["comments and empty lines", `# pack\n\n${MANIFEST}\n  # end`],
     ["no line break at the end", MANIFEST.trimEnd()],
     ["CRLF line endings", MANIFEST.replaceAll("\n", "\r\n")],
     ["carriage returns as line endings", MANIFEST.replaceAll("\n", "\r")],
-    ["a tab after the colon", MANIFEST.replaceAll(": ", ":\t")],
+    ["spaces before the colon", MANIFEST.replaceAll(": ", "  :  ")],
     ["a list without indentation", MANIFEST.replace("  - ", "- ")],
     ["a list between brackets", manifestText({ agents: "[\n  ads,\n ]" })],
     ["names in quotes", MANIFEST.replace("name", '"name"')],
