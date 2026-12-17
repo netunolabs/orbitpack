@@ -27,7 +27,7 @@ type Kind = "file" | "folder"
 const NOT_UTF8 = "\uFFFD"
 
 /** The names come from the listing: opening `pack.yaml` also finds `Pack.yaml` on a disk that ignores case. */
-async function visible(folder: string): Promise<Dirent[]> {
+export async function visible(folder: string): Promise<Dirent[]> {
   const entries = await readdir(folder, { withFileTypes: true })
   return entries.filter(({ name }) => !name.startsWith("."))
 }
@@ -36,7 +36,7 @@ function isBuiltPack(entry: Dirent): boolean {
   return entry.isFile() && entry.name.endsWith(".pack")
 }
 
-function whyRefused(entry: Dirent, expected: Kind | undefined): string {
+export function whyRefused(entry: Dirent, expected: Kind | undefined): string {
   if (entry.name.includes(NOT_UTF8)) return "has a name that is not valid UTF-8"
   if (entry.isSymbolicLink()) return "is a symbolic link"
   if (!entry.isFile() && !entry.isDirectory()) return "is a special file"
