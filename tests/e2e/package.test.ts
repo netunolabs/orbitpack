@@ -26,7 +26,10 @@ openPack("minimal").then((pack) => {
 `
 
 const TYPED = `
-import { type Agent, decodePack, encodePack, type Files, type Manifest, openPack, type Pack, type Problem, type Result } from "orbitpack"
+import { type Agent, decodePack, encodePack, type Files, type Manifest, openAgent, openPack, type Pack, type Problem, type Result } from "orbitpack"
+
+const agent: Result<Agent> = await openAgent("minimal/agents/summarizer")
+if (agent.ok) agent.value.prompt.trim()
 
 const opened: Result<Pack> = await openPack("minimal")
 if (opened.ok) {

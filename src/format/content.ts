@@ -47,6 +47,23 @@ function readPrompt(path: string, bytes: Uint8Array): Result<string> {
   return text
 }
 
+/** The prompt at `path`, or undefined after its problems join `problems`. */
+function promptAt(
+  path: string,
+  bytes: Uint8Array | undefined,
+  refused: ReadonlySet<string | undefined>,
+  problems: Problem[],
+): string | undefined {
+  if (!bytes) {
+    if (!refused.has(path)) problems.push({ path, message: "is missing" })
+    return undefined
+  }
+  const prompt = readPrompt(path, bytes)
+  if (prompt.ok) return prompt.value
+  problems.push(...prompt.problems)
+  return undefined
+}
+
 function checkFolders(
   folders: ReadonlySet<string>,
   listed: ReadonlyMap<string, number> | undefined,
@@ -85,16 +102,8 @@ export function checkContent(
   const agents: Agent[] = []
   for (const slug of [...agentFolders].sort()) {
     const path = promptPath(slug)
-    const bytes = files.get(path)
-    if (!bytes) {
-      if (!refusedPaths.has(path)) {
-        problems.push({ path, message: "is missing" })
-      }
-      continue
-    }
-    const prompt = readPrompt(path, bytes)
-    if (prompt.ok) agents.push({ slug, prompt: prompt.value })
-    else problems.push(...prompt.problems)
+    const prompt = promptAt(path, files.get(path), refusedPaths, problems)
+    if (prompt !== undefined) agents.push({ slug, prompt })
   }
   if (tarSize(files) > MAX_PACK_BYTES) {
     problems.push({ message: TOO_LARGE })
@@ -104,4 +113,21 @@ export function checkContent(
     return { ok: false, problems: problems.sort(byPlace) }
   }
   return valid({ manifest, agents, files })
+}
+
+/** The rules of one agent folder on its own, where the paths start inside the folder. */
+export function checkAgent(
+  slug: string,
+  prompt: Uint8Array | undefined,
+  refused: readonly Problem[],
+): Result<Agent> {
+  const wrong = checkSlug(slug)
+  const problems = [...refused]
+  if (wrong) problems.push({ message: `agent ${wrong}` })
+  const refusedPaths = new Set(refused.map(({ path }) => path))
+  const text = promptAt(PROMPT_FILE, prompt, refusedPaths, problems)
+  if (problems.length > 0 || text === undefined) {
+    return { ok: false, problems: problems.sort(byPlace) }
+  }
+  return valid({ slug, prompt: text })
 }

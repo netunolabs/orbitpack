@@ -1,3 +1,4 @@
+export { openAgent } from "./disk/open-agent.ts"
 export { openPack } from "./disk/open-pack.ts"
 export type { Agent, Pack } from "./format/content.ts"
 export type { Manifest } from "./format/manifest.ts"

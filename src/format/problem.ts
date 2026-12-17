@@ -1,4 +1,4 @@
-/** A reason why a pack is invalid. Without `path`, it is about the pack as a whole. */
+/** A reason why a pack or an agent is invalid. Without `path`, it is about the whole of it. */
 export type Problem = {
   readonly path?: string
   readonly line?: number

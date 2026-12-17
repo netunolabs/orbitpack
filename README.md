@@ -148,8 +148,18 @@ if (pack.ok) {
 | Function | What it does |
 | --- | --- |
 | `openPack(path: string): Promise<Result<Pack>>` | Reads and validates a folder or a `.pack` file. Rejects when the path does not exist or cannot be read |
+| `openAgent(path: string): Promise<Result<Agent>>` | Reads and validates the folder of one agent, such as `marketing/agents/ads`, without its pack. The name of the folder is the slug, and the paths of the problems start inside it. Rejects when the path does not exist or cannot be read |
 | `decodePack(file: Uint8Array): Result<Pack>` | Reads and validates the bytes of a `.pack` file |
 | `encodePack(files: Files): Result<Uint8Array<ArrayBuffer>>` | Validates the files, a `ReadonlyMap` from path to bytes, and returns the bytes of the `.pack` file |
+
+An app that runs one agent can read only its folder:
+
+```ts
+import { openAgent } from "orbitpack"
+
+const agent = await openAgent("marketing/agents/ads")
+if (agent.ok) console.log(agent.value.slug, agent.value.prompt.length)
+```
 
 A `Result` is `{ ok: true, value }` or `{ ok: false, problems }`. The `message` of a problem is safe to print. The `path` comes from the pack as it is, so escape it before you print it.
 
