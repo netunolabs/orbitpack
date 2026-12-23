@@ -1,4 +1,4 @@
-import type { Pack } from "../format/content.ts"
+import type { Pack, PackAgent } from "../format/content.ts"
 import type { Problem } from "../format/problem.ts"
 import { escapeText } from "../format/text.ts"
 
@@ -57,8 +57,24 @@ export function problemsMessage(
     .join("")
 }
 
+/** What an agent asks for, in the words of pack.yaml. Empty when it only talks. */
+function settingsLine({
+  slug,
+  model,
+  capabilities,
+  limits,
+}: PackAgent): string {
+  const settings = { ...(model && { model }), ...capabilities, ...limits }
+  const shown = Object.entries(settings).map(
+    ([field, value]) => `${field}: ${value}`,
+  )
+  return shown.length > 0 ? `  ${slug}  ${shown.join(", ")}\n` : ""
+}
+
+/** Every agent that asks for something is here: a shell left out of a long list would be a trap. */
 export function packMessage({ manifest, agents }: Pack): string {
-  return `✓ ${manifest.name} ${manifest.version}, ${count(agents.length, "agent")}\n`
+  const title = `✓ ${manifest.name} ${manifest.version}, ${count(agents.length, "agent")}\n`
+  return title + agents.map(settingsLine).join("")
 }
 
 export function builtMessage(

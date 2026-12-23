@@ -50,7 +50,7 @@ The rules of a published format do not change. A new field, a new folder or a di
 After we agree, one pull request has all of this:
 
 1. The rule in `SPEC.md`.
-2. The code in `src/format/`, and `schema/` when the manifest changes.
+2. The code in `src/format/`, and a new file in `schema/` when the manifest changes.
 3. A valid example that uses it and an invalid one that breaks it.
 4. Unit tests.
 

@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-without-slug: 1 problem
+
+  pack.yaml:6  slug is missing
+

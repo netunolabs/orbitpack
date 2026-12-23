@@ -1,0 +1,7 @@
+format: 2
+name: newsletter
+version: 1.0.0
+agents:
+  - slug: writer
+    limits:
+      commandDeadlineMs: "60000"

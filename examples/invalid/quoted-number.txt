@@ -1,0 +1,4 @@
+✗ examples/invalid/quoted-number: 1 problem
+
+  pack.yaml:7  commandDeadlineMs must be a whole number from 1 to 86400000, with only digits and no quotes
+

@@ -1,3 +1,4 @@
+import type { AgentSettings, ListedAgent } from "./agents.ts"
 import { checkSlug } from "./fields.ts"
 import { MAX_PACK_BYTES, MAX_PROMPT_BYTES, TOO_LARGE } from "./limits.ts"
 import type { Manifest, ManifestReading } from "./manifest.ts"
@@ -13,9 +14,12 @@ const BLANK = /^[ \t\r\n]*$/
 
 export type Agent = { readonly slug: string; readonly prompt: string }
 
+/** An agent with what its pack asks for. In format 1 that is nothing. */
+export type PackAgent = Agent & AgentSettings
+
 export type Pack = {
   readonly manifest: Manifest
-  readonly agents: readonly Agent[]
+  readonly agents: readonly PackAgent[]
   /** The bytes of every file, by its path in the pack. */
   readonly files: Files
 }
@@ -66,7 +70,7 @@ function promptAt(
 
 function checkFolders(
   folders: ReadonlySet<string>,
-  listed: ReadonlyMap<string, number> | undefined,
+  listed: ReadonlyMap<string, ListedAgent> | undefined,
 ): Problem[] {
   const problems: Problem[] = []
   for (const slug of folders) {
@@ -78,7 +82,7 @@ function checkFolders(
       problems.push({ path, message })
     }
   }
-  for (const [slug, line] of listed ?? []) {
+  for (const [slug, { line }] of listed ?? []) {
     if (!folders.has(slug)) {
       const message = `agent ${quote(slug)} is in the list, but there is no ${AGENTS_FOLDER}/${slug}`
       problems.push({ path: MANIFEST_PATH, line, message })
@@ -99,11 +103,13 @@ export function checkContent(
 ): Result<Pack> {
   const problems = [...wrong, ...refused, ...checkFolders(agentFolders, listed)]
   const refusedPaths = new Set(refused.map(({ path }) => path))
-  const agents: Agent[] = []
+  const agents: PackAgent[] = []
   for (const slug of [...agentFolders].sort()) {
     const path = promptPath(slug)
     const prompt = promptAt(path, files.get(path), refusedPaths, problems)
-    if (prompt !== undefined) agents.push({ slug, prompt })
+    if (prompt !== undefined) {
+      agents.push({ slug, prompt, ...listed?.get(slug)?.settings })
+    }
   }
   if (tarSize(files) > MAX_PACK_BYTES) {
     problems.push({ message: TOO_LARGE })

@@ -200,6 +200,31 @@ export const NOT_DESCRIPTIONS = [
   ["U+2069", "a\u2069b", DOES_NOT_SHOW],
 ] as const
 
+export const MODELS = [
+  ["one letter", "a"],
+  ["one digit", "7"],
+  ["a provider and a name", "example/large-1"],
+  ["a tag", "example/large:latest"],
+  ["every character that it can have", "Az09._:/@-"],
+  ["a word that YAML 1.1 converts", "no"],
+  ["a number", "4.1"],
+  ["200 characters", "a".repeat(200)],
+] as const
+
+export const NOT_MODELS = [
+  ["empty", ""],
+  ["a space", "example large"],
+  ["a space at the end", "example "],
+  ["a line break at the end", "example\n"],
+  ["a slash at the start", "/example"],
+  ["a dot at the start", "../example"],
+  ["a hyphen at the start", "-example"],
+  ["an accent", "\u00E9xample"],
+  ["a digit that is not ASCII", "example-\u0661"],
+  ["a comma", "example,other"],
+  ["a terminal command", "a\u001B[2J"],
+] as const
+
 export const LONE_SURROGATES = [
   ["a high surrogate", "a\uD800b", DOES_NOT_SHOW],
   ["a low surrogate", "a\uDFFFb", DOES_NOT_SHOW],

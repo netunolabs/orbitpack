@@ -1,0 +1,4 @@
+✗ examples/invalid/limit-too-high: 1 problem
+
+  pack.yaml:7  maxSteps must be a whole number from 1 to 10000, with only digits and no quotes
+

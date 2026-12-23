@@ -27,16 +27,31 @@ const descriptions = fc
   .string({ unit: "binary", minLength: 1, maxLength: 280 })
   .map((text) => text.replace(NOT_PLAIN, " "))
 
+const settings = fc.record(
+  {
+    model: fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,20}$/),
+    capabilities: fc.constantFrom(
+      ...[{}, { files: "read" }, { shell: true }, { files: "write" }],
+    ),
+    limits: fc.record({ maxSteps: fc.integer({ min: 1, max: 10_000 }) }),
+  },
+  { requiredKeys: [] },
+)
+
 const packs = fc
   .record({
+    format: fc.constantFrom(1, 2),
     name: slugs,
     description: descriptions,
     agents: fc.dictionary(slugs, prompts, { minKeys: 1, maxKeys: 5 }),
+    settings,
   })
-  .map(({ name, description, agents }) => {
+  .map(({ format, name, description, agents, settings }) => {
     const version = "1.0.0"
-    const list = Object.keys(agents)
-    const manifest = { format: 1, name, version, description, agents: list }
+    const list = Object.keys(agents).map((slug) =>
+      format === 1 ? slug : { slug, ...settings },
+    )
+    const manifest = { format, name, version, description, agents: list }
     const files = new Map([["pack.yaml", bytes(JSON.stringify(manifest))]])
     for (const [slug, prompt] of Object.entries(agents)) {
       files.set(`agents/${slug}/prompt.md`, bytes(prompt))

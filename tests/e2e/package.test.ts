@@ -18,15 +18,16 @@ console.log(decodePack(file.value).value.manifest.name)
 
 const CJS = `
 const { decodePack, encodePack, openPack } = require("orbitpack")
-const schema = require("orbitpack/schema/pack-1.schema.json")
+const schema1 = require("orbitpack/schema/pack-1.schema.json")
+const schema2 = require("orbitpack/schema/pack-2.schema.json")
 openPack("minimal").then((pack) => {
   const file = encodePack(pack.value.files)
-  console.log(decodePack(file.value).value.manifest.name, typeof schema)
+  console.log(decodePack(file.value).value.manifest.name, schema1.title, schema2.title)
 })
 `
 
 const TYPED = `
-import { type Agent, decodePack, encodePack, type Files, type Manifest, openAgent, openPack, type Pack, type Problem, type Result } from "orbitpack"
+import { type Agent, type Capabilities, decodePack, encodePack, type Files, type Limits, type Manifest, openAgent, openPack, type Pack, type PackAgent, type Problem, type Result } from "orbitpack"
 
 const agent: Result<Agent> = await openAgent("minimal/agents/summarizer")
 if (agent.ok) agent.value.prompt.trim()
@@ -34,7 +35,10 @@ if (agent.ok) agent.value.prompt.trim()
 const opened: Result<Pack> = await openPack("minimal")
 if (opened.ok) {
   const manifest: Manifest = opened.value.manifest
-  const agents: readonly Agent[] = opened.value.agents
+  const agents: readonly PackAgent[] = opened.value.agents
+  const prompts: readonly Agent[] = agents
+  const capabilities: Capabilities | undefined = agents[0]?.capabilities
+  const limits: Limits | undefined = agents[0]?.limits
   const files: Files = opened.value.files
   const file = encodePack(files)
   if (file.ok) decodePack(file.value)
@@ -75,7 +79,7 @@ beforeAll(() => {
 
 afterAll(() => rm(PROJECT, { recursive: true, maxRetries: 5 }))
 
-it("has the compiled source, the schema and the documents, and nothing else", () => {
+it("has the compiled source, the schemas and the documents, and nothing else", () => {
   const compiled = filesIn(join(ROOT, "src")).flatMap((path) => [
     `dist/${path.replace(/ts$/, "d.ts")}`,
     `dist/${path.replace(/ts$/, "js")}`,
@@ -86,6 +90,7 @@ it("has the compiled source, the schema and the documents, and nothing else", ()
     "SPEC.md",
     "package.json",
     "schema/pack-1.schema.json",
+    "schema/pack-2.schema.json",
   ]
   expect(filesIn(join(PROJECT, "node_modules/orbitpack"))).toEqual(
     [...compiled, ...others].sort(),
@@ -105,7 +110,7 @@ it("is a library for ESM and for CommonJS", () => {
   expect(node(["esm.mjs"])).toMatchObject({ status: 0, stdout: "minimal\n" })
   expect(node(["cjs.cjs"])).toMatchObject({
     status: 0,
-    stdout: "minimal object\n",
+    stdout: `minimal ${[1, 2].map((format) => `Manifest of a pack, format ${format} (pack.yaml)`).join(" ")}\n`,
   })
 })
 

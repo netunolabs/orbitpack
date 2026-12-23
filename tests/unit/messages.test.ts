@@ -127,6 +127,44 @@ describe("packMessage", () => {
       `✓ marketing 1.0.0, ${agents}\n`,
     )
   })
+
+  it("shows what each agent asks for, and leaves out the ones that only talk", () => {
+    const pack = packOfAgents(4)
+    const settings = [
+      {
+        model: "example/large-1",
+        capabilities: { files: "write", shell: true },
+        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+      },
+      {},
+      { capabilities: { files: "read" } },
+      { capabilities: {}, limits: {} },
+    ] as const
+    const agents = pack.agents.map((agent, index) => ({
+      ...agent,
+      ...settings[index],
+    }))
+    expect(packMessage({ ...pack, agents })).toBe(
+      [
+        "✓ marketing 1.0.0, 4 agents",
+        "  a0  model: example/large-1, files: write, shell: true, maxSteps: 40, commandDeadlineMs: 60000",
+        "  a2  files: read",
+        "",
+      ].join("\n"),
+    )
+  })
+
+  it("never leaves out a shell, however many agents there are", () => {
+    const pack = packOfAgents(500)
+    const agents = pack.agents.map((agent) => ({
+      ...agent,
+      capabilities: { shell: true },
+    }))
+    const lines = packMessage({ ...pack, agents }).split("\n")
+    expect(lines.filter((line) => line.endsWith("shell: true"))).toHaveLength(
+      500,
+    )
+  })
 })
 
 describe("builtMessage", () => {

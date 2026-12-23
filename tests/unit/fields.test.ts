@@ -2,6 +2,8 @@ import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   checkDescription,
+  checkFiles,
+  checkModel,
   checkSlug,
   checkVersion,
 } from "../../src/format/fields.ts"
@@ -9,7 +11,9 @@ import { quote } from "../../src/format/text.ts"
 import {
   DESCRIPTIONS,
   LONE_SURROGATES,
+  MODELS,
   NOT_DESCRIPTIONS,
+  NOT_MODELS,
   NOT_SEMVER,
   NOT_SLUGS,
   SEMVER_VALID,
@@ -110,4 +114,33 @@ describe("checkDescription", () => {
       [0xd800, 0xdfff],
     ])
   })
+})
+
+describe("checkModel", () => {
+  it.each(MODELS)("accepts %s", (_, model) => {
+    expect(checkModel(model)).toBeUndefined()
+  })
+
+  it.each(NOT_MODELS)("refuses %s", (_, value) => {
+    expect(checkModel(value)).toBe(
+      `${quote(value)} is not a model id, such as "example/large-1": use letters, digits and . _ : / @ - and start with a letter or a digit`,
+    )
+  })
+
+  it("refuses 201 characters", () => {
+    expect(checkModel("a".repeat(201))).toBe("has more than 200 characters")
+  })
+})
+
+describe("checkFiles", () => {
+  it.each(["read", "write"])("accepts %s", (files) => {
+    expect(checkFiles(files)).toBeUndefined()
+  })
+
+  it.each(["", "Read", "read ", "none", "read, write"])(
+    "refuses %j",
+    (value) => {
+      expect(checkFiles(value)).toBe(`must be read or write, not "${value}"`)
+    },
+  )
 })

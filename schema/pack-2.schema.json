@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/netunolabs/orbitpack/main/schema/pack-2.schema.json",
+  "title": "Manifest of a pack, format 2 (pack.yaml)",
+  "description": "Editor help for pack.yaml. The rules are in SPEC.md, and `orbitpack validate` checks all of them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "name", "version", "agents"],
+  "properties": {
+    "format": {
+      "description": "The version of the pack format, not of the pack.",
+      "const": 2
+    },
+    "name": {
+      "description": "The slug of the pack.",
+      "$ref": "#/definitions/slug"
+    },
+    "version": {
+      "description": "The version of the pack, in full SemVer, such as 1.0.0.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+    },
+    "description": {
+      "description": "What the pack is for, in one line.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 280,
+      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028-\\u202E\\u2066-\\u2069]*$"
+    },
+    "agents": {
+      "description": "The agents. Each one is a folder in agents/: its slug, or its slug with what it asks for.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/slug"
+          },
+          {
+            "$ref": "#/definitions/agent"
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$)[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug"],
+      "properties": {
+        "slug": {
+          "description": "The name of the folder of the agent, in agents/.",
+          "$ref": "#/definitions/slug"
+        },
+        "model": {
+          "description": "The id of the model that the agent asks for, such as example/large-1.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@-]*$"
+        },
+        "capabilities": {
+          "description": "What the agent asks to do besides talking. A tool may refuse it, or give less.",
+          "$ref": "#/definitions/capabilities"
+        },
+        "limits": {
+          "description": "When a tool stops the agent. A tool may use lower limits.",
+          "$ref": "#/definitions/limits"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "read: read, list and search files. write: also create, change and delete them.",
+          "enum": ["read", "write"]
+        },
+        "shell": {
+          "description": "Run commands, which also write files.",
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "required": ["shell"],
+        "properties": {
+          "shell": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "files": {
+            "const": "write"
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxSteps": {
+          "description": "The most responses that the model gives in one turn.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "commandDeadlineMs": {
+          "description": "The longest that one command of the shell runs, in milliseconds.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        }
+      }
+    }
+  }
+}

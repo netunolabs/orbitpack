@@ -14,14 +14,14 @@ This file has the map and the rules. Add what would make someone act differently
 | `src/disk/` | Reads a folder or a file, and saves the result. It uses `format/` |
 | `src/cli/` | The top layer: arguments, messages, exit codes. Nothing imports it. Only `main.ts` touches `process` |
 | `src/index.ts` | What the library exports. Anything new here is public API |
-| `schema/` | The JSON schema of `pack.yaml`, for editors. Its test compares it with the reader |
+| `schema/` | The JSON schemas of `pack.yaml`, one for each format, for editors. Their test compares them with the reader |
 | `examples/` | Packs for people to read, which the e2e tests build and compare |
 | `tests/` | `unit/` (95% coverage), `e2e/` with the built CLI, and the helpers in `support/` |
 | `scripts/quality/`, `scripts/release/`, `packaging/` | The quality gate, the release and the Homebrew formula. See [RELEASING.md](RELEASING.md) |
 
 ## Rules
 
-- **A change in the format starts in `SPEC.md`**, and needs an example and a test. Format 1 does not change after it is published: a new rule is a new format number.
+- **A change in the format starts in `SPEC.md`**, and needs an example and a test. A format does not change after it is published: a new rule is a new format number.
 - **`examples/valid/checksums.txt` locks the bytes of the valid packs.** When it fails and the example did not change, the code is wrong: do not update the line to make the test pass.
 - **Runtime dependencies are few and have exact versions**: `fflate` and `yaml`. A new one needs a strong reason, because each one reads hostile files on someone else's machine.
 - **`fflate` writes the gzip.** The `zlib` in Node compresses differently on each CPU, so the same folder would give different files. It only reads.

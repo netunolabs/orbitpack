@@ -1,0 +1,4 @@
+✗ examples/invalid/shell-with-read: 1 problem
+
+  pack.yaml:7  files is read and shell is true, but a shell also writes: change files to write, or remove shell
+
