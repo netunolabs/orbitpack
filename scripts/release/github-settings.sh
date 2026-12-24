@@ -23,7 +23,7 @@ api -X PATCH "$repo" -F allow_squash_merge=true -F allow_merge_commit=false \
   -F allow_rebase_merge=false -F delete_branch_on_merge=true \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
 
-echo "[settings] rulesets: main and tags"
+echo "[settings] rulesets: main (also on next) and tags"
 ruleset main
 ruleset tags
 
@@ -35,15 +35,19 @@ api -X PUT "$repo/actions/permissions/workflow" -f default_workflow_permissions=
 api -X PUT "$repo/actions/permissions/fork-pr-contributor-approval" \
   -f approval_policy=all_external_contributors
 
-echo "[settings] environments npm and homebrew: only from main"
+echo "[settings] environments: npm from main and next, homebrew only from main"
 for environment in npm homebrew; do
   api -X PUT "$repo/environments/$environment" --input - <<'JSON'
 { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
 JSON
   policies=$repo/environments/$environment/deployment-branch-policies
-  if ! gh api "$policies" --jq '.branch_policies[].name' | grep -qx main; then
-    api -X POST "$policies" -f name=main -f type=branch
-  fi
+  branches=(main)
+  [[ $environment == npm ]] && branches+=(next)
+  for branch in "${branches[@]}"; do
+    if ! gh api "$policies" --jq '.branch_policies[].name' | grep -qx "$branch"; then
+      api -X POST "$policies" -f name="$branch" -f type=branch
+    fi
+  done
 done
 
 echo "[settings] security: immutable releases, private reports, Dependabot, secrets and CodeQL"

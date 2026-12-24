@@ -4,7 +4,7 @@ Nobody makes a release by hand. Merging a pull request with a title that release
 
 ## How a release happens
 
-Every push to `main` runs [`ci.yml`](.github/workflows/ci.yml). When all the checks pass:
+Every push to `main` runs [`ci.yml`](.github/workflows/ci.yml), and so does every push to `next`, which releases [prereleases](#prereleases). When all the checks pass:
 
 1. **`release`**: semantic-release reads the commits since the last tag and creates the tag `vX.Y.Z` and its GitHub Release. The job then makes `orbitpack-X.Y.Z.tgz`. Without a commit that releases, it ends here.
 2. **`npm`** publishes that file. npm trusts this workflow, so the repository has no npm token. The package gets a provenance statement.
@@ -15,6 +15,16 @@ Every push to `main` runs [`ci.yml`](.github/workflows/ci.yml). When all the che
 A breaking change is a minor version while orbitpack is in 0.x. For 1.0.0, change `"release": "minor"` to `"major"` in the `breaking` rule of [`.releaserc.json`](.releaserc.json), and merge a breaking change.
 
 `just release-dry-run` shows the version and the notes that the commits of the current branch would give. Push the branch first. It needs a `GITHUB_TOKEN` and Node 26.13 or newer.
+
+## Prereleases
+
+A new format can ship as a prerelease first, so that a tool tries it before the format is final. Pull requests that target the `next` branch release `X.Y.Z-next.N`:
+
+1. Create `next` from `main` once: `git push origin main:next`. It has the same rules as `main`.
+2. Merge pull requests into `next`. Each one that releases publishes `X.Y.Z-next.N` on npm with the `next` tag, so `npm install orbitpack` still gets the last stable version, and `npm install orbitpack@next` the prerelease. Homebrew gets only stable versions.
+3. To release the stable version, open a pull request from `next` to `main`. Its title decides the version, as for any other pull request.
+
+A prerelease is final like any other version. While the format is a prerelease, its rules can still change in the next `-next.N`; once it reaches `main`, they cannot.
 
 ## Checking a release
 
