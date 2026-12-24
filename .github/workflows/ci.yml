@@ -1,15 +1,15 @@
-# The gate of every PR and every push to main, and the release after it. Each job
-# calls `just`, the same command that runs locally.
+# The gate of every PR and push to main or next, and the release after it (next: prereleases).
+# Each job calls `just`, the same command that runs locally.
 
 name: ci
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]
   workflow_dispatch:
 
-# Each push to main has its own group. In a shared one, a new push cancels the
+# Each push has its own group. In a shared one, a new push cancels the
 # pending run, and waits while `homebrew` waits.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -214,12 +214,12 @@ jobs:
           name: orbitpack-0.0.0
       - run: just test-formula orbitpack-0.0.0.tgz
 
-  # The tag, its GitHub Release and the tarball. semantic-release does nothing when main
+  # The tag, its GitHub Release and the tarball. semantic-release does nothing when the branch
   # has a newer commit: the run of that commit releases both.
   release:
     name: release
     needs: [secrets, lint, comments, quality, check, audit, test, pack, formula]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -294,6 +294,8 @@ jobs:
             exit 1
           elif jq -e --arg version "$VERSION" '.versions | has($version)' "$package" >/dev/null; then
             echo "orbitpack $VERSION is already on npm."
+          elif [[ "$VERSION" == *-* ]]; then
+            npm publish "./orbitpack-$VERSION.tgz" --tag next
           else
             npm publish "./orbitpack-$VERSION.tgz"
           fi
@@ -303,6 +305,7 @@ jobs:
   homebrew:
     name: homebrew
     needs: [release, npm]
+    if: ${{ !contains(needs.release.outputs.version, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment:
