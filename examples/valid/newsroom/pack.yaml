@@ -1,0 +1,8 @@
+format: 3
+name: newsroom
+version: 1.0.0
+description: Agents that research a story, draft it and check its facts before an editor reads it.
+agents:
+  - copywriter
+  - fact-checker
+  - researcher

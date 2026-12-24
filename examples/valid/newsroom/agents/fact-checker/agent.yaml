@@ -1,0 +1,5 @@
+name: Fact checker
+capabilities:
+  files: read
+limits:
+  steps: 20

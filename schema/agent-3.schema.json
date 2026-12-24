@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/netunolabs/orbitpack/main/schema/agent-3.schema.json",
+  "title": "An agent of a pack, format 3 (agents/<slug>/agent.yaml)",
+  "description": "Editor help for agent.yaml. The rules are in SPEC.md, and `orbitpack validate` checks all of them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": {
+      "description": "The name of the job of the agent, for people, such as Copywriter.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028-\\u202E\\u2066-\\u2069]*$"
+    },
+    "default_model": {
+      "description": "The id of the model to use when the host picks no other one, such as example/large-1.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]*$"
+    },
+    "capabilities": {
+      "description": "What the agent asks to do besides talking. A tool may refuse it, or give less.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "read: read, list and search files. write: also create, change and delete them.",
+          "enum": ["read", "write"]
+        },
+        "shell": {
+          "description": "Run commands, which also write files.",
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "required": ["shell"],
+        "properties": {
+          "shell": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "files": {
+            "const": "write"
+          }
+        }
+      }
+    },
+    "limits": {
+      "description": "When a tool stops the agent. A tool may use lower limits.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "description": "The most responses that the model gives in one turn.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "turn_ms": {
+          "description": "The longest that one turn runs, in milliseconds.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        },
+        "command_ms": {
+          "description": "The longest that one command of the shell runs, in milliseconds.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        }
+      }
+    }
+  }
+}

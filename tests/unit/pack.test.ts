@@ -13,7 +13,7 @@ import { type Entry, packOf, tarOf } from "../support/tar.ts"
 const MAX_PACK = 10 * 1024 * 1024
 const MAX_PROMPT = 256 * 1024
 const FORMAT_3 =
-  "pack.yaml:1 format 3 is not supported by this version of orbitpack, which reads formats 1 and 2"
+  "pack.yaml:1 format 4 is not supported by this version of orbitpack, which reads formats 1, 2 and 3"
 
 /** The files of a valid pack whose tar archive has exactly this size, which must be close to 10 MiB. */
 function filesOfTarSize(size: number): Map<string, Uint8Array> {
@@ -43,12 +43,14 @@ function storedBlocks(content: Uint8Array, count: number): Uint8Array {
 }
 
 describe("the package", () => {
-  it("exports the four functions and nothing else", () => {
+  it("exports the six functions and nothing else", () => {
     expect(Object.keys(orbitpack).sort()).toEqual([
       "decodePack",
       "encodePack",
       "openAgent",
       "openPack",
+      "readAgent",
+      "readPack",
     ])
   })
 })
@@ -117,7 +119,7 @@ describe("encodePack", () => {
 
   it("gives an unknown format as the only reason", () => {
     const files = packFiles({
-      "pack.yaml": "format: 3\nname: Marketing\nworkflows: []\n",
+      "pack.yaml": "format: 4\nname: Marketing\nworkflows: []\n",
       "agents/Seo/prompt.md": "",
       "workflows/launch.yaml": "steps: []\n",
     })
@@ -159,9 +161,9 @@ describe("decodePack", () => {
       {
         slug: "ads",
         prompt: "You write ads.\n",
-        model: "example/large-1",
+        defaultModel: "example/large-1",
         capabilities: { files: "write", shell: true },
-        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+        limits: { steps: 40, commandMs: 60_000 },
       },
     ])
   })
@@ -201,13 +203,13 @@ describe("decodePack", () => {
 describe("decodePack, with a format that it does not know", () => {
   const manifest: Entry = {
     path: "pack.yaml",
-    content: bytes("format: 3\nworkflows: [Launch]\n"),
+    content: bytes("format: 4\nworkflows: [Launch]\n"),
   }
   const entries: Entry[] = [
     manifest,
     { path: "workflows/Launch.yaml", content: bytes("steps: []\n") },
   ]
-  const of64KiB = bytes("format: 3\n".padEnd(64 * 1024, "#"))
+  const of64KiB = bytes("format: 4\n".padEnd(64 * 1024, "#"))
   const tar = tarOf(entries)
   const file = gzipMember(tar)
   const large = tarOf([
@@ -274,7 +276,7 @@ describe("decodePack, with a format that it does not know", () => {
   })
 
   it("reads the format only from the manifest", () => {
-    const other = { path: "a.yaml", content: bytes("format: 3\n") }
+    const other = { path: "a.yaml", content: bytes("format: 4\n") }
     const format1 = { path: "pack.yaml", content: bytes(MANIFEST) }
     expect(reasons(decodePack(packOf([other, format1])))).toEqual([
       'pack.yaml:5 agent "ads" is in the list, but there is no agents/ads',

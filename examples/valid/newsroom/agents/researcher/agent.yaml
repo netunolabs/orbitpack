@@ -1,0 +1,9 @@
+name: Researcher
+default_model: "@example/small-2"
+capabilities:
+  files: write
+  shell: true
+limits:
+  steps: 60
+  turn_ms: 1800000
+  command_ms: 120000

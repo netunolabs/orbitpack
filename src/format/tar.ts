@@ -102,21 +102,27 @@ export function readTar(tar: Uint8Array): Result<Files> {
     if (block.every((byte) => byte === 0)) return valid(files)
     const header = readHeader(block)
     if (!header) {
-      return invalid({ message: WRONG_ENCODING })
+      return invalid({ code: "bad-tar", message: WRONG_ENCODING })
     }
     const { path, size, type } = header
     if (type !== REGULAR_FILE) {
       const message = `has a tar entry that is not a regular file, ${quote(path)}: build it again from its folder`
-      return invalid({ message })
+      return invalid({ code: "bad-tar", message })
     }
     if (files.has(path)) {
-      return invalid({ message: `has ${quote(path)} more than once` })
+      return invalid({
+        code: "bad-tar",
+        message: `has ${quote(path)} more than once`,
+      })
     }
     const start = offset + BLOCK
     files.set(path, tar.subarray(start, start + size))
     offset = start + padded(size)
   }
-  return invalid({ message: "has a tar archive that ends too early" })
+  return invalid({
+    code: "bad-tar",
+    message: "has a tar archive that ends too early",
+  })
 }
 
 /** The first file of an archive that may be cut short, or undefined. */

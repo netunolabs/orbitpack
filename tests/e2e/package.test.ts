@@ -16,29 +16,48 @@ const file = encodePack(pack.value.files)
 console.log(decodePack(file.value).value.manifest.name)
 `
 
+const CORE = `
+import { readAgent } from "orbitpack/core"
+const agent = readAgent("writer", {
+  "agent.yaml": new TextEncoder().encode("name: Writer\\n"),
+  "prompt.md": new TextEncoder().encode("You write.\\n"),
+})
+console.log(agent.value.name)
+`
+
+const SCHEMAS = ["pack-1", "pack-2", "pack-3", "agent-3"]
+
 const CJS = `
 const { decodePack, encodePack, openPack } = require("orbitpack")
-const schema1 = require("orbitpack/schema/pack-1.schema.json")
-const schema2 = require("orbitpack/schema/pack-2.schema.json")
+const { readPack } = require("orbitpack/core")
+const schemas = ${JSON.stringify(SCHEMAS)}.map((name) => require(\`orbitpack/schema/\${name}.schema.json\`))
 openPack("minimal").then((pack) => {
   const file = encodePack(pack.value.files)
-  console.log(decodePack(file.value).value.manifest.name, schema1.title, schema2.title)
+  const read = readPack(pack.value.files).value.manifest.name
+  console.log(decodePack(file.value).value.manifest.name, read, ...schemas.map(({ title }) => title))
 })
 `
 
 const TYPED = `
-import { type Agent, type Capabilities, decodePack, encodePack, type Files, type Limits, type Manifest, openAgent, openPack, type Pack, type PackAgent, type Problem, type Result } from "orbitpack"
+import { type Agent, type Capabilities, decodePack, encodePack, type Files, type Limits, type Manifest, openAgent, openPack, type Pack, type Problem, type ProblemCode, type Result } from "orbitpack"
+import { type FileMap, readAgent, readPack } from "orbitpack/core"
 
-const agent: Result<Agent> = await openAgent("minimal/agents/summarizer")
+const agent: Result<Agent> = await openAgent("minimal/agents/summarizer", { format: 1 })
 if (agent.ok) agent.value.prompt.trim()
+const map: FileMap = { "prompt.md": new Uint8Array() }
+const read: Result<Agent> = readAgent("summarizer", map, { format: 2 })
+const code: ProblemCode | undefined = read.ok ? undefined : read.problems[0]?.code
+readPack(new Map())
 
 const opened: Result<Pack> = await openPack("minimal")
 if (opened.ok) {
   const manifest: Manifest = opened.value.manifest
-  const agents: readonly PackAgent[] = opened.value.agents
-  const prompts: readonly Agent[] = agents
+  const agents: readonly Agent[] = opened.value.agents
+  const name: string | undefined = agents[0]?.name
+  const model: string | undefined = agents[0]?.defaultModel
   const capabilities: Capabilities | undefined = agents[0]?.capabilities
   const limits: Limits | undefined = agents[0]?.limits
+  const turn: number | undefined = limits?.turnMs
   const files: Files = opened.value.files
   const file = encodePack(files)
   if (file.ok) decodePack(file.value)
@@ -89,8 +108,7 @@ it("has the compiled source, the schemas and the documents, and nothing else", (
     "README.md",
     "SPEC.md",
     "package.json",
-    "schema/pack-1.schema.json",
-    "schema/pack-2.schema.json",
+    ...SCHEMAS.map((name) => `schema/${name}.schema.json`),
   ]
   expect(filesIn(join(PROJECT, "node_modules/orbitpack"))).toEqual(
     [...compiled, ...others].sort(),
@@ -106,11 +124,19 @@ it("installs the orbitpack command", () => {
 
 it("is a library for ESM and for CommonJS", () => {
   writeFileSync(join(PROJECT, "esm.mjs"), ESM)
+  writeFileSync(join(PROJECT, "core.mjs"), CORE)
   writeFileSync(join(PROJECT, "cjs.cjs"), CJS)
   expect(node(["esm.mjs"])).toMatchObject({ status: 0, stdout: "minimal\n" })
+  expect(node(["core.mjs"])).toMatchObject({ status: 0, stdout: "Writer\n" })
+  const titles = [
+    ...[1, 2, 3].map(
+      (format) => `Manifest of a pack, format ${format} (pack.yaml)`,
+    ),
+    "An agent of a pack, format 3 (agents/<slug>/agent.yaml)",
+  ]
   expect(node(["cjs.cjs"])).toMatchObject({
     status: 0,
-    stdout: `minimal ${[1, 2].map((format) => `Manifest of a pack, format ${format} (pack.yaml)`).join(" ")}\n`,
+    stdout: `minimal minimal ${titles.join(" ")}\n`,
   })
 })
 

@@ -35,6 +35,7 @@ function inflate(deflated: Uint8Array, limit: number): Result<Inflated> {
       "code" in error &&
       error.code === "ERR_BUFFER_TOO_LARGE"
     return invalid({
+      code: tooLarge ? "too-large" : "bad-gzip",
       message: tooLarge
         ? "is larger than 10 MiB when decompressed"
         : "has damaged gzip data",
@@ -46,12 +47,16 @@ function inflate(deflated: Uint8Array, limit: number): Result<Inflated> {
 export function gunzip(file: Uint8Array, limit: number): Result<Uint8Array> {
   if (file[0] !== 0x1f || file[1] !== 0x8b || file[2] !== 8) {
     return invalid({
+      code: "not-a-pack",
       message:
         "is not a .pack file: give a .pack file, or the folder that has pack.yaml",
     })
   }
   if (file[3]) {
-    return invalid({ message: "has optional fields in the gzip header" })
+    return invalid({
+      code: "bad-gzip",
+      message: "has optional fields in the gzip header",
+    })
   }
   const inflated = inflate(file.subarray(HEADER_BYTES), limit)
   if (!inflated.ok) return inflated
@@ -59,17 +64,20 @@ export function gunzip(file: Uint8Array, limit: number): Result<Uint8Array> {
   const { bytes, read } = inflated.value
   const trailer = file.subarray(HEADER_BYTES + read)
   if (trailer.byteLength < TRAILER_BYTES) {
-    return invalid({ message: "has damaged gzip data" })
+    return invalid({ code: "bad-gzip", message: "has damaged gzip data" })
   }
   const view = new DataView(trailer.buffer, trailer.byteOffset)
   if (
     view.getUint32(0, true) !== crc32(bytes) ||
     view.getUint32(4, true) !== bytes.byteLength
   ) {
-    return invalid({ message: "has damaged gzip data" })
+    return invalid({ code: "bad-gzip", message: "has damaged gzip data" })
   }
   if (trailer.byteLength > TRAILER_BYTES) {
-    return invalid({ message: "has data after the end of the gzip data" })
+    return invalid({
+      code: "bad-gzip",
+      message: "has data after the end of the gzip data",
+    })
   }
   return valid(bytes)
 }

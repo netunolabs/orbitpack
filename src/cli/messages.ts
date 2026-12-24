@@ -1,5 +1,12 @@
-import type { Pack, PackAgent } from "../format/content.ts"
+import type { Agent, Pack } from "../format/content.ts"
+import type { Format } from "../format/limits.ts"
 import type { Problem } from "../format/problem.ts"
+import {
+  namedLimits,
+  WORDS_2,
+  WORDS_3,
+  type Words,
+} from "../format/settings.ts"
 import { escapeText } from "../format/text.ts"
 
 const MAX_PROBLEMS = 50
@@ -8,13 +15,20 @@ const PLAIN_PATH = /^[A-Za-z0-9._/-]+$/
 export const HELP = `orbitpack: package AI agents into one versioned file
 
 Usage:
-  orbitpack validate <path>            check a folder or a .pack file
+  orbitpack validate <path>            check a pack, as a folder or a .pack file
+  orbitpack validate <agent folder>    check the folder of one agent, without its pack
   orbitpack build [folder] [-o file]   check a folder and write its .pack file
+  orbitpack build [folder] --agent <slug> [--name <name>] [--version <version>]
+                                       write a pack with only that agent
 
 Options:
   -o, --output <file>   where to write (default: <name>.pack, in the current folder)
+  --agent <slug>        the agent to put alone in a pack
+  --name <name>         the name of that pack (default: <pack>-<slug>)
+  --version <version>   the version of that pack (default: the version of the source)
+  --format <1|2|3>      the format of the folder of one agent (default: 3)
   -h, --help            show this help
-  -v, --version         show the version
+  -v, --version         show the version, when it comes without a command
 
 Exit codes:
   0  the pack is valid
@@ -57,14 +71,20 @@ export function problemsMessage(
     .join("")
 }
 
-/** What an agent asks for, in the words of pack.yaml. Empty when it only talks. */
-function settingsLine({
-  slug,
-  model,
-  capabilities,
-  limits,
-}: PackAgent): string {
-  const settings = { ...(model && { model }), ...capabilities, ...limits }
+function wordsOf(format: Format): Words {
+  return format === 3 ? WORDS_3 : WORDS_2
+}
+
+/** What an agent asks for, in the words of its format. Empty when it only talks. */
+function settingsLine(
+  { slug, defaultModel, capabilities, limits }: Agent,
+  words: Words,
+): string {
+  const settings = {
+    ...(defaultModel && { [words.defaultModel]: defaultModel }),
+    ...capabilities,
+    ...(limits && namedLimits(limits, words)),
+  }
   const shown = Object.entries(settings).map(
     ([field, value]) => `${field}: ${value}`,
   )
@@ -74,7 +94,13 @@ function settingsLine({
 /** Every agent that asks for something is here: a shell left out of a long list would be a trap. */
 export function packMessage({ manifest, agents }: Pack): string {
   const title = `✓ ${manifest.name} ${manifest.version}, ${count(agents.length, "agent")}\n`
-  return title + agents.map(settingsLine).join("")
+  const words = wordsOf(manifest.format)
+  return title + agents.map((agent) => settingsLine(agent, words)).join("")
+}
+
+export function agentMessage(agent: Agent, format: Format): string {
+  const title = `✓ agent ${agent.slug}, format ${format}\n`
+  return title + settingsLine(agent, wordsOf(format))
 }
 
 export function builtMessage(

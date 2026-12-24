@@ -300,7 +300,12 @@ describe("a hostile pack.yaml", () => {
     "says that 64 KiB of %j is nested too deeply",
     (open) => {
       expect(readFast(filled("", () => open)).problems).toEqual([
-        { path: "pack.yaml", line: 1, message: "is nested too deeply" },
+        {
+          code: "too-deep",
+          path: "pack.yaml",
+          line: 1,
+          message: "is nested too deeply",
+        },
       ])
     },
   )

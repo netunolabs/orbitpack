@@ -10,11 +10,11 @@ This file has the map and the rules. Add what would make someone act differently
 
 | Path | What it is |
 | --- | --- |
-| `src/format/` | The bottom layer, and pure: bytes in, a pack or a list of problems out. It imports no other layer, and `zlib` is its only Node module |
+| `src/format/` | The bottom layer, and pure: bytes in, a pack or a list of problems out. It imports no other layer, and `zlib` is its only Node module, which `src/core.ts` never reaches |
 | `src/disk/` | Reads a folder or a file, and saves the result. It uses `format/` |
 | `src/cli/` | The top layer: arguments, messages, exit codes. Nothing imports it. Only `main.ts` touches `process` |
-| `src/index.ts` | What the library exports. Anything new here is public API |
-| `schema/` | The JSON schemas of `pack.yaml`, one for each format, for editors. Their test compares them with the reader |
+| `src/index.ts`, `src/core.ts` | What the library exports, and the part of it that runs without Node (`orbitpack/core`). Anything new here is public API |
+| `schema/` | The JSON schemas of `pack.yaml`, one for each format, and of `agent.yaml`, for editors. Their test compares them with the reader |
 | `examples/` | Packs for people to read, which the e2e tests build and compare |
 | `tests/` | `unit/` (95% coverage), `e2e/` with the built CLI, and the helpers in `support/` |
 | `scripts/quality/`, `scripts/release/`, `packaging/` | The quality gate, the release and the Homebrew formula. See [RELEASING.md](RELEASING.md) |

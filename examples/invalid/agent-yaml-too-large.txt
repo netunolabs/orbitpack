@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-yaml-too-large: 1 problem
+
+  agents/writer/agent.yaml  is larger than 16 KiB
+

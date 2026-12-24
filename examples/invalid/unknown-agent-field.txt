@@ -1,0 +1,4 @@
+✗ examples/invalid/unknown-agent-field: 1 problem
+
+  agents/writer/agent.yaml:2  "email" is not a field of agent.yaml in format 3
+
