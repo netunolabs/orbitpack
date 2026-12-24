@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import manifest from "../../package.json" with { type: "json" }
 import { folderOf, WINDOWS } from "../support/disk.ts"
 import { packFiles } from "../support/pack.ts"
-import { CLI, filesIn, orbitpack, run } from "./orbitpack.ts"
+import { CLI, filesIn, orbitpack, ROOT, run } from "./orbitpack.ts"
 
 const EXAMPLE = "examples/valid/minimal"
 const VALID_LINE = "✓ marketing 1.0.0, 1 agent\n"
@@ -90,6 +90,56 @@ describe("paths", () => {
     const link = join(await folderOf(), "orbitpack")
     symlinkSync(CLI, link)
     expect(run(process.execPath, [link, "--version"])).toEqual(VERSION)
+  })
+})
+
+describe("one agent", () => {
+  const NEWSROOM = join(ROOT, "examples/valid/newsroom")
+
+  it("validates the folder of one agent", () => {
+    const folder = join(NEWSROOM, "agents/fact-checker")
+    expect(orbitpack(["validate", folder])).toEqual({
+      status: 0,
+      stdout:
+        "✓ agent fact-checker, format 3\n  fact-checker  files: read, steps: 20\n",
+      stderr: "",
+    })
+    const older = orbitpack(["validate", folder, "--format", "2"])
+    expect(older).toMatchObject({ status: 1, stdout: "" })
+    expect(older.stderr).toContain("agent.yaml  is not part of the pack format")
+  })
+
+  it("builds a pack with only that agent", async () => {
+    const folder = await folderOf()
+    const built = orbitpack(
+      ["build", NEWSROOM, "--agent", "copywriter"],
+      folder,
+    )
+    expect(built).toMatchObject({ status: 0, stderr: "" })
+    expect(built.stdout).toMatch(/^✓ newsroom-copywriter 1\.0\.0, 1 agent\n/)
+    expect(filesIn(folder)).toEqual(["newsroom-copywriter.pack"])
+
+    const renamed = [
+      "--agent",
+      "copywriter",
+      "--name",
+      "desk",
+      "--version",
+      "2.0.0",
+    ]
+    expect(orbitpack(["build", NEWSROOM, ...renamed], folder).stdout).toMatch(
+      /^✓ desk 2\.0\.0, 1 agent\n/,
+    )
+    const validated = orbitpack(["validate", "desk.pack"], folder)
+    expect(validated).toMatchObject({ status: 0, stderr: "" })
+  })
+
+  it("refuses an agent that the pack does not have", async () => {
+    const folder = await folderOf()
+    const refused = orbitpack(["build", NEWSROOM, "--agent", "editor"], folder)
+    expect(refused).toMatchObject({ status: 2, stdout: "" })
+    expect(refused.stderr).toContain('has no agent "editor"')
+    expect(filesIn(folder)).toEqual([])
   })
 })
 

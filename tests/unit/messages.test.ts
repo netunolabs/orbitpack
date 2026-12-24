@@ -1,6 +1,7 @@
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
+  agentMessage,
   builtMessage,
   diskMessage,
   failureMessage,
@@ -54,10 +55,19 @@ function diskError(code: string, path?: string): Error {
 describe("problemsMessage", () => {
   it("shows the place of each problem when there is one", () => {
     const problems = [
-      { path: "pack.yaml", line: 3, message: "name is empty" },
-      { path: "agents/ads/prompt.md", message: "is missing" },
-      { message: "is larger than 10 MiB" },
-    ]
+      {
+        code: "empty-value",
+        path: "pack.yaml",
+        line: 3,
+        message: "name is empty",
+      },
+      {
+        code: "missing-file",
+        path: "agents/ads/prompt.md",
+        message: "is missing",
+      },
+      { code: "too-large", message: "is larger than 10 MiB" },
+    ] as const
     expect(problemsMessage("marketing", problems)).toBe(
       [
         "✗ marketing: 3 problems",
@@ -79,6 +89,7 @@ describe("problemsMessage", () => {
     [52, "52 problems", "  and 2 more problems"],
   ])("lists at most 50 of %i problems", (total, title, rest) => {
     const problems = Array.from({ length: total }, (_, index) => ({
+      code: "unknown-file" as const,
       message: `problem ${index}`,
     }))
     const shown = problems.slice(0, 50).map(({ message }) => `  ${message}`)
@@ -102,7 +113,9 @@ describe("problemsMessage", () => {
     ["gpj.\u202eexe", '"gpj.\\u{202E}exe"'],
     ["caf\u00e9", '"caf\u00e9"'],
   ])("quotes a strange path: %j", (path, shown) => {
-    const message = problemsMessage("x", [{ path, line: 2, message: "is bad" }])
+    const message = problemsMessage("x", [
+      { code: "unknown-file", path, line: 2, message: "is bad" },
+    ])
     expect(message.split("\n")[2]).toBe(`  ${shown}:2  is bad`)
   })
 
@@ -110,7 +123,11 @@ describe("problemsMessage", () => {
     fc.assert(
       fc.property(hostileText, hostileText, (text, path) => {
         const message = `agent ${text} is not a slug`
-        const output = problemsMessage(text, [{ path, message }, { message }])
+        const code = "bad-slug"
+        const output = problemsMessage(text, [
+          { code, path, message },
+          { code, message },
+        ])
         expectSafe(output)
         expect(output.split("\n")).toHaveLength(6)
       }),
@@ -132,9 +149,9 @@ describe("packMessage", () => {
     const pack = packOfAgents(4)
     const settings = [
       {
-        model: "example/large-1",
+        defaultModel: "example/large-1",
         capabilities: { files: "write", shell: true },
-        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+        limits: { steps: 40, commandMs: 60_000 },
       },
       {},
       { capabilities: { files: "read" } },
@@ -163,6 +180,34 @@ describe("packMessage", () => {
     const lines = packMessage({ ...pack, agents }).split("\n")
     expect(lines.filter((line) => line.endsWith("shell: true"))).toHaveLength(
       500,
+    )
+  })
+})
+
+describe("packMessage and agentMessage in format 3", () => {
+  const agent = {
+    slug: "ads",
+    name: "Ad writer",
+    prompt: "x",
+    defaultModel: "example/large-1",
+    capabilities: { files: "read" },
+    limits: { steps: 4, turnMs: 5, commandMs: 6 },
+  } as const
+
+  it("use the words of agent.yaml", () => {
+    const pack = packOfAgents(1)
+    const manifest = { ...pack.manifest, format: 3 } as const
+    expect(packMessage({ ...pack, manifest, agents: [agent] })).toBe(
+      "✓ marketing 1.0.0, 1 agent\n  ads  default_model: example/large-1, files: read, steps: 4, turn_ms: 5, command_ms: 6\n",
+    )
+  })
+
+  it("name one agent and its format", () => {
+    expect(agentMessage(agent, 3)).toBe(
+      "✓ agent ads, format 3\n  ads  default_model: example/large-1, files: read, steps: 4, turn_ms: 5, command_ms: 6\n",
+    )
+    expect(agentMessage({ slug: "ads", prompt: "x" }, 1)).toBe(
+      "✓ agent ads, format 1\n",
     )
   })
 })
