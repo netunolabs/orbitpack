@@ -1,16 +1,12 @@
 import { isScalar } from "yaml"
 import { type ListedAgent, readAgents } from "./agents.ts"
-import {
-  type Check,
-  checkDescription,
-  checkSlug,
-  checkVersion,
-} from "./fields.ts"
+import { DESCRIPTION, type Rule, SLUG, VERSION } from "./fields.ts"
 import { FORMATS, type Format, MAX_MANIFEST_BYTES } from "./limits.ts"
-import { type Field, MANIFEST_PATH, ManifestReader } from "./manifest-yaml.ts"
+import { MANIFEST_PATH } from "./paths.ts"
 import type { Problem } from "./problem.ts"
 import { decodeText } from "./text.ts"
 import { integerSource, readText } from "./values.ts"
+import { type Field, YamlReader } from "./yaml-reader.ts"
 
 export type Manifest = {
   readonly format: Format
@@ -22,6 +18,8 @@ export type Manifest = {
 }
 
 export type ManifestReading = {
+  /** The format whose rules apply. Missing when the manifest cannot be read as a mapping. */
+  readonly format?: Format
   /** Only when the manifest has no problem. */
   readonly manifest?: Manifest
   /** The agents in the list, by slug. Missing when the list cannot be read. */
@@ -40,19 +38,26 @@ function meantFormat({ value }: Field): Format | undefined {
   return FORMATS.find((format) => format === number)
 }
 
+/** `1, 2 or 3`, with the word before the last one. */
+export function formatList(last: string): string {
+  return `${FORMATS.slice(0, -1).join(", ")} ${last} ${FORMATS.at(-1)}`
+}
+
 /** The format whose rules apply, or undefined when this version does not know it. */
-function readFormat(reader: ManifestReader, field: Field): Format | undefined {
+function readFormat(reader: YamlReader, field: Field): Format | undefined {
   const source = integerSource(field.value)
   if (source === undefined) {
     const meant = meantFormat(field)
-    const formats = meant ?? FORMATS.join(" or ")
-    reader.add(`format must be ${formats}, without quotes`, field.line)
+    const formats = meant ?? formatList("or")
+    const message = `format must be ${formats}, without quotes`
+    reader.add("wrong-type", message, field.line)
     return meant ?? 1
   }
   const format = FORMATS.find((known) => String(known) === source)
   if (!format) {
     reader.add(
-      `format ${source} is not supported by this version of orbitpack, which reads formats ${FORMATS.join(" and ")}`,
+      "unsupported-format",
+      `format ${source} is not supported by this version of orbitpack, which reads formats ${formatList("and")}`,
       field.line,
     )
   }
@@ -60,18 +65,18 @@ function readFormat(reader: ManifestReader, field: Field): Format | undefined {
 }
 
 function readField(
-  reader: ManifestReader,
+  reader: YamlReader,
   fields: ReadonlyMap<string, Field>,
   name: string,
-  check: Check,
+  rule: Rule,
 ): string | undefined {
   const field = fields.get(name)
-  return field && readText(reader, name, field, check)
+  return field && readText(reader, name, field, rule)
 }
 
-function readFields(reader: ManifestReader): ManifestReading {
+function readFields(reader: YamlReader): ManifestReading {
   const { problems } = reader
-  const root = reader.root()
+  const root = reader.root("name: marketing")
   if (!root) return { problems, unknownFormat: false }
 
   const formatPair = root.items.find(
@@ -92,14 +97,14 @@ function readFields(reader: ManifestReader): ManifestReading {
     in: "the manifest",
   })
   for (const name of REQUIRED) {
-    if (!fields.has(name)) reader.add(`${name} is missing`)
+    if (!fields.has(name)) reader.add("missing-field", `${name} is missing`)
   }
-  const name = readField(reader, fields, "name", checkSlug)
-  const version = readField(reader, fields, "version", checkVersion)
-  const description = readField(reader, fields, "description", checkDescription)
+  const name = readField(reader, fields, "name", SLUG)
+  const version = readField(reader, fields, "version", VERSION)
+  const description = readField(reader, fields, "description", DESCRIPTION)
   const agents = readAgents(reader, format, fields.get("agents"))
   if (problems.length > 0 || !name || !version || !agents) {
-    return { problems, unknownFormat: false, ...(agents && { agents }) }
+    return { format, problems, unknownFormat: false, ...(agents && { agents }) }
   }
   const manifest: Manifest = {
     format,
@@ -108,7 +113,7 @@ function readFields(reader: ManifestReader): ManifestReading {
     ...(description !== undefined && { description }),
     agents: [...agents.keys()],
   }
-  return { manifest, agents, problems, unknownFormat: false }
+  return { format, manifest, agents, problems, unknownFormat: false }
 }
 
 export function readManifest(bytes: Uint8Array): ManifestReading {
@@ -118,9 +123,13 @@ export function readManifest(bytes: Uint8Array): ManifestReading {
     unknownFormat: false,
   })
   if (bytes.byteLength > MAX_MANIFEST_BYTES) {
-    return unreadable({ path, message: "is larger than 64 KiB" })
+    return unreadable({
+      code: "too-large",
+      path,
+      message: "is larger than 64 KiB",
+    })
   }
   const text = decodeText(path, bytes)
   if (!text.ok) return unreadable(...text.problems)
-  return readFields(new ManifestReader(text.value))
+  return readFields(new YamlReader(path, text.value))
 }

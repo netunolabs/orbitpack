@@ -1,11 +1,12 @@
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
-  checkDescription,
-  checkFiles,
-  checkModel,
-  checkSlug,
-  checkVersion,
+  DESCRIPTION,
+  FILES,
+  MODEL,
+  NAME,
+  SLUG,
+  VERSION,
 } from "../../src/format/fields.ts"
 import { quote } from "../../src/format/text.ts"
 import {
@@ -21,24 +22,24 @@ import {
   WINDOWS_DEVICES,
 } from "../support/manifest-cases.ts"
 
-describe("checkSlug", () => {
+describe("SLUG", () => {
   it.each(SLUGS)("accepts %s", (_, slug) => {
-    expect(checkSlug(slug)).toBeUndefined()
+    expect(SLUG.check(slug)).toBeUndefined()
   })
 
   it.each(NOT_SLUGS)("refuses %s", (_, value) => {
-    expect(checkSlug(value)).toBe(
+    expect(SLUG.check(value)).toBe(
       `${quote(value)} is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"`,
     )
   })
 
   it("refuses 65 characters", () => {
     const slug = "a".repeat(65)
-    expect(checkSlug(slug)).toBe(`"${slug}" has more than 64 characters`)
+    expect(SLUG.check(slug)).toBe(`"${slug}" has more than 64 characters`)
   })
 
   it.each(WINDOWS_DEVICES)("refuses %s, which Windows reserves", (device) => {
-    expect(checkSlug(device)).toBe(
+    expect(SLUG.check(device)).toBe(
       `"${device}" is a name that Windows reserves`,
     )
   })
@@ -53,47 +54,47 @@ describe("checkSlug", () => {
         const isSlug = value
           .split("-")
           .every((part) => part && [...part].every((c) => "az09".includes(c)))
-        expect(checkSlug(value) === undefined).toBe(isSlug)
+        expect(SLUG.check(value) === undefined).toBe(isSlug)
       }),
       { numRuns: 2000 },
     )
   })
 })
 
-describe("checkVersion", () => {
+describe("VERSION", () => {
   it.each(SEMVER_VALID)("accepts %s", (version) => {
-    expect(checkVersion(version)).toBeUndefined()
+    expect(VERSION.check(version)).toBeUndefined()
   })
 
   it.each(NOT_SEMVER)("refuses %j", (value) => {
-    expect(checkVersion(value)).toBe(
+    expect(VERSION.check(value)).toBe(
       `${quote(value)} is not a full SemVer version, such as "1.0.0"`,
     )
   })
 
   it("accepts 256 characters and refuses 257", () => {
     const version = `1.0.0-${"a".repeat(250)}`
-    expect(checkVersion(version)).toBeUndefined()
-    expect(checkVersion(`${version}a`)).toBe("has more than 256 characters")
+    expect(VERSION.check(version)).toBeUndefined()
+    expect(VERSION.check(`${version}a`)).toBe("has more than 256 characters")
   })
 
   it("counts characters, and an emoji is one", () => {
     const value = "\u{1F600}".repeat(200)
-    expect(checkVersion(value)).toBe(
+    expect(VERSION.check(value)).toBe(
       `"${"\u{1F600}".repeat(80)}…" is not a full SemVer version, such as "1.0.0"`,
     )
   })
 })
 
-describe("checkDescription", () => {
+describe("DESCRIPTION", () => {
   it.each(DESCRIPTIONS)("accepts %s", (_, text) => {
-    expect(checkDescription(text)).toBeUndefined()
+    expect(DESCRIPTION.check(text)).toBeUndefined()
   })
 
   it.each([...NOT_DESCRIPTIONS, ...LONE_SURROGATES])(
     "refuses %s",
     (_, text, reason) => {
-      expect(checkDescription(text)).toBe(reason)
+      expect(DESCRIPTION.check(text)).toBe(reason)
     },
   )
 
@@ -101,7 +102,7 @@ describe("checkDescription", () => {
     const codes = Array.from({ length: 0x10000 }, (_, code) => code)
     const ranges: number[][] = []
     for (const code of codes) {
-      if (checkDescription(String.fromCharCode(code)) === undefined) continue
+      if (DESCRIPTION.check(String.fromCharCode(code)) === undefined) continue
       const last = ranges.at(-1)
       if (last?.[1] === code - 1) last[1] = code
       else ranges.push([code, code])
@@ -116,31 +117,67 @@ describe("checkDescription", () => {
   })
 })
 
-describe("checkModel", () => {
+describe("MODEL", () => {
   it.each(MODELS)("accepts %s", (_, model) => {
-    expect(checkModel(model)).toBeUndefined()
+    expect(MODEL.check(model)).toBeUndefined()
   })
 
   it.each(NOT_MODELS)("refuses %s", (_, value) => {
-    expect(checkModel(value)).toBe(
+    expect(MODEL.check(value)).toBe(
       `${quote(value)} is not a model id, such as "example/large-1": use letters, digits and . _ : / @ ~ - and start with a letter, a digit, @ or ~`,
     )
   })
 
   it("refuses 201 characters", () => {
-    expect(checkModel("a".repeat(201))).toBe("has more than 200 characters")
+    expect(MODEL.check("a".repeat(201))).toBe("has more than 200 characters")
   })
 })
 
-describe("checkFiles", () => {
+describe("FILES", () => {
   it.each(["read", "write"])("accepts %s", (files) => {
-    expect(checkFiles(files)).toBeUndefined()
+    expect(FILES.check(files)).toBeUndefined()
   })
 
   it.each(["", "Read", "read ", "none", "read, write"])(
     "refuses %j",
     (value) => {
-      expect(checkFiles(value)).toBe(`must be read or write, not "${value}"`)
+      expect(FILES.check(value)).toBe(`must be read or write, not "${value}"`)
     },
   )
+})
+
+describe("NAME", () => {
+  it.each([
+    ["one character", "a"],
+    ["a job", "Copywriter"],
+    ["80 characters", "a".repeat(80)],
+    ["80 emoji", "\u{1F600}".repeat(80)],
+    ["accents and punctuation", "Redatora de an\u00FAncios: #1"],
+  ])("accepts %s", (_, text) => {
+    expect(NAME.check(text)).toBeUndefined()
+  })
+
+  const notNames: readonly (readonly [string, string, string])[] = [
+    ["empty", "", "is empty: write the name of the job, such as Copywriter"],
+    ["81 characters", "a".repeat(81), "has more than 80 characters"],
+    ...NOT_DESCRIPTIONS.slice(3),
+    ...LONE_SURROGATES,
+  ]
+
+  it.each(notNames)("refuses %s", (_, text, reason) => {
+    expect(NAME.check(text)).toBe(reason)
+  })
+
+  it("has a code for each rule", () => {
+    expect(
+      [SLUG, VERSION, DESCRIPTION, NAME, MODEL, FILES].map(({ code }) => code),
+    ).toEqual([
+      "bad-slug",
+      "bad-version",
+      "bad-description",
+      "bad-name",
+      "bad-model",
+      "bad-capability",
+    ])
+  })
 })

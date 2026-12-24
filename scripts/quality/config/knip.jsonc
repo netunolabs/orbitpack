@@ -4,6 +4,7 @@
   "ignoreExportsUsedInFile": true,
   "entry": [
     "src/index.ts!",
+    "src/core.ts!",
     "src/cli/main.ts!",
     "tests/**/*.test.ts",
     "scripts/**/*.{mjs,cjs}"

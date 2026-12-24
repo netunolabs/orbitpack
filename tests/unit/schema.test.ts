@@ -1,6 +1,7 @@
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { parse } from "yaml"
+import { readAgentFile } from "../../src/format/agent-file.ts"
 import { FORMATS, type Format } from "../../src/format/limits.ts"
 import {
   DESCRIPTIONS,
@@ -16,7 +17,14 @@ import {
   SLUGS,
   WINDOWS_DEVICES,
 } from "../support/manifest-cases.ts"
-import { acceptedBy, MATCHES } from "../support/schemas.ts"
+import { bytes } from "../support/pack.ts"
+import { reasons } from "../support/problems.ts"
+import {
+  acceptedBy,
+  agentFileAcceptedBy,
+  MATCHES,
+  MATCHES_AGENT_FILE,
+} from "../support/schemas.ts"
 
 /** The smallest manifest. The format comes from the test. */
 const VALID = { name: "marketing", version: "1.0.0", agents: ["ads"] }
@@ -137,12 +145,16 @@ describe.each(FORMATS)("pack-%i.schema.json and readManifest", (format) => {
     expect(acceptedBy(format, value)).toEqual([])
   })
 
-  it.each([3 - format, 3, 0, String(format), format + 0.5, null])(
-    "refuse the format %j",
-    (other) => {
-      expect(acceptedBy(format, { ...VALID, format: other })).toEqual([])
-    },
-  )
+  it.each([
+    ...FORMATS.filter((other) => other !== format),
+    4,
+    0,
+    String(format),
+    format + 0.5,
+    null,
+  ])("refuse the format %j", (other) => {
+    expect(acceptedBy(format, { ...VALID, format: other })).toEqual([])
+  })
 
   it.each(["format", "name", "version", "agents"])("require %s", (field) => {
     const value = { format, ...VALID, [field]: undefined }
@@ -199,9 +211,13 @@ describe("what an agent asks for, in pack-2.schema.json and readManifest", () =>
     expect(acceptedBy(2, { format: 2, ...(value as object) })).toEqual([])
   })
 
-  it.each(VALID_SETTINGS)("is invalid in format 1, with %s", (_, value) => {
-    expect(acceptedBy(1, { format: 1, ...(value as object) })).toEqual([])
-  })
+  it.each(VALID_SETTINGS.slice(1))(
+    "is invalid in formats 1 and 3, with %s",
+    (_, value) => {
+      expect(acceptedBy(1, { format: 1, ...(value as object) })).toEqual([])
+      expect(acceptedBy(3, { format: 3, ...(value as object) })).toEqual([])
+    },
+  )
 
   it("is the same for both, valid or almost", () => {
     const near = (...values: readonly unknown[]) =>
@@ -323,5 +339,149 @@ describe("what only pack-2.schema.json cannot say", () => {
     const manifest = manifestText({ format: "2", agents })
     expect(MATCHES[2](parse(manifest))).toBe(true)
     expect(manifestReasons(manifest)).toEqual([`pack.yaml:${reason}`])
+  })
+})
+
+/** The smallest agent.yaml. */
+const AGENT_FILE = { name: "Copywriter" }
+
+function inAgentFile(cases: readonly Case[]): Case[] {
+  return cases.map(([what, fields]) => [
+    what,
+    { ...AGENT_FILE, ...(fields as object) },
+  ])
+}
+
+const VALID_AGENT_FILES = inAgentFile([
+  ["only a name", {}],
+  ...MODELS.map(([what, model]) => [what, { default_model: model }] as const),
+  ["no capability", { capabilities: {} }],
+  ["files to read", { capabilities: { files: "read", shell: false } }],
+  ["files and a shell", { capabilities: { files: "write", shell: true } }],
+  ["no limit", { limits: {} }],
+  ["the lowest limits", { limits: { steps: 1, turn_ms: 1, command_ms: 1 } }],
+  [
+    "the highest limits",
+    { limits: { steps: 10_000, turn_ms: 86_400_000, command_ms: 86_400_000 } },
+  ],
+  ...DESCRIPTIONS.filter(([, text]) => [...text].length <= 80).map(
+    ([what, name]) => [`the name with ${what}`, { name }] as const,
+  ),
+  ["a name of 80 characters", { name: "a".repeat(80) }],
+])
+
+const INVALID_AGENT_FILES = inAgentFile([
+  ["no name", { name: undefined }],
+  ["a number as the name", { name: 1 }],
+  ["a name of 81 characters", { name: "a".repeat(81) }],
+  ...NOT_DESCRIPTIONS.map(
+    ([what, name]) => [`the name with ${what}`, { name }] as const,
+  ),
+  ["an unknown field", { email: "someone@example.com" }],
+  ["the model of format 2", { model: "example/large-1" }],
+  ["a field in camelCase", { defaultModel: "example/large-1" }],
+  ...NOT_MODELS.map(
+    ([what, model]) => [what, { default_model: model }] as const,
+  ),
+  ["capabilities as a list", { capabilities: ["shell"] }],
+  ["an unknown capability", { capabilities: { network: true } }],
+  [
+    "a shell with files to read",
+    { capabilities: { files: "read", shell: true } },
+  ],
+  ["limits as a number", { limits: 40 }],
+  ["a limit of format 2", { limits: { maxSteps: 40 } }],
+  ["a limit in camelCase", { limits: { turnMs: 40 } }],
+  ...["steps", "turn_ms", "command_ms"].flatMap((limit) =>
+    [0, -1, 1.5, "40", null, 86_400_001].map(
+      (value) => [`${limit} ${value}`, { limits: { [limit]: value } }] as const,
+    ),
+  ),
+  ["10001 steps", { limits: { steps: 10_001 } }],
+])
+
+describe("agent-3.schema.json and the reader of agent.yaml", () => {
+  it.each(VALID_AGENT_FILES)("accept %s", (_, value) => {
+    expect(agentFileAcceptedBy(value)).toEqual(["schema", "reader"])
+  })
+
+  it.each(INVALID_AGENT_FILES)("refuse %s", (_, value) => {
+    expect(agentFileAcceptedBy(value)).toEqual([])
+  })
+
+  it.each([
+    ["a list", [AGENT_FILE]],
+    ["null", null],
+    ["text", "Copywriter"],
+  ])("refuse %s as the file", (_, value) => {
+    expect(agentFileAcceptedBy(value)).toEqual([])
+  })
+
+  it("agree on any agent.yaml, valid or almost", () => {
+    const near = (...values: readonly unknown[]) =>
+      fc.oneof(
+        { weight: 9, arbitrary: fc.constantFrom(...values) },
+        fc.jsonValue({ maxDepth: 1 }),
+      )
+    const optional = { requiredKeys: [] }
+    const file = fc.record(
+      {
+        name: near("Copywriter", "a".repeat(80), "a".repeat(81), "", "a\nb"),
+        default_model: near("example/large-1", "a:b", "a b", "", "12:30"),
+        capabilities: fc.oneof(
+          fc.record(
+            { files: near("read", "write"), shell: near(true, false) },
+            optional,
+          ),
+          near({}),
+        ),
+        limits: fc.oneof(
+          fc.record(
+            {
+              steps: near(1, 40, 10_000, 10_001, 0),
+              turn_ms: near(1, 600_000, 86_400_000, 86_400_001),
+              command_ms: near(1, 60_000, 86_400_000, 86_400_001),
+            },
+            optional,
+          ),
+          near({}),
+        ),
+      },
+      { requiredKeys: [] },
+    )
+    let valid = 0
+    fc.assert(
+      fc.property(file, (value) => {
+        const accepted = agentFileAcceptedBy(value)
+        expect(accepted).not.toHaveLength(1)
+        valid += accepted.length / 2
+      }),
+      { numRuns: 3000 },
+    )
+    expect(valid).toBeGreaterThan(300)
+  })
+
+  it.each([
+    [
+      "a repeated field",
+      "name: a\nname: b\n",
+      "2 name is in agent.yaml more than once",
+    ],
+    ["an anchor", "name: &a Copywriter\n", "1 has a YAML anchor, &a"],
+    [
+      "how a limit is written",
+      "name: a\nlimits: { steps: 40.0 }\n",
+      "2 steps must be a whole number from 1 to 10000, with only digits and no quotes",
+    ],
+    [
+      "a plain word that YAML 1.1 reads as a boolean",
+      "name: yes\n",
+      '1 name is not text for every YAML reader: write "yes", with quotes',
+    ],
+  ])("does not see %s", (_, yaml, reason) => {
+    const value: unknown = parse(yaml, { uniqueKeys: false })
+    expect(MATCHES_AGENT_FILE(value)).toBe(true)
+    const file = readAgentFile("agent.yaml", bytes(yaml))
+    expect(reasons(file)).toEqual([`agent.yaml:${reason}`])
   })
 })

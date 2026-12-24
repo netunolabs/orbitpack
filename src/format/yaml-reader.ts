@@ -17,15 +17,14 @@ import {
   type YAMLSeq,
 } from "yaml"
 import type { Format } from "./limits.ts"
-import type { Problem } from "./problem.ts"
+import type { Problem, ProblemCode, Wrong } from "./problem.ts"
 import { escapeText, quote, shorten } from "./text.ts"
 import {
+  dispute,
   disputedCharacter,
   disputedSource,
   UNCLOSED_QUOTE,
 } from "./yaml-disputes.ts"
-
-export const MANIFEST_PATH = "pack.yaml"
 
 type Value = ParsedNode | null
 
@@ -40,6 +39,8 @@ export type Shape = {
   readonly of: string
   /** Where a repeated field is. */
   readonly in: string
+  /** The field to write instead of a name that is close to it, such as one from another format. */
+  readonly renamed?: ReadonlyMap<string, string>
 }
 
 const MAX_MESSAGE_CHARS = 1000
@@ -91,33 +92,46 @@ const YAML_ERRORS: Partial<Record<ErrorCode, string>> = {
   MULTIPLE_DOCS: "has more than one YAML document",
   MULTILINE_IMPLICIT_KEY:
     'has a line that is not "field: value": check the space after the colon',
-  RESOURCE_EXHAUSTION: TOO_DEEP,
   UNEXPECTED_TOKEN:
     "has text that YAML does not expect here: put the whole value in quotes",
 }
 
-function yamlError({ code, message }: YAMLParseError): string {
+function yamlError({ code, message }: YAMLParseError): Wrong {
+  if (code === "RESOURCE_EXHAUSTION")
+    return { code: "too-deep", message: TOO_DEEP }
   if (message.startsWith("Missing closing")) return UNCLOSED_QUOTE
-  return YAML_ERRORS[code] ?? `is not valid YAML: ${message}`
+  const known = YAML_ERRORS[code]
+  return {
+    code: "yaml-syntax",
+    message: known ?? `is not valid YAML: ${message}`,
+  }
 }
 
-/** The YAML side of the manifest: syntax, lines and the top-level fields, with no type conversion. */
-export class ManifestReader {
+/** The YAML side of a file of the format: syntax, lines and fields, with no type conversion. */
+export class YamlReader {
   readonly problems: Problem[] = []
+  readonly #path: string
   readonly #lines = new LineCounter()
   readonly #text: string
   readonly #parsed: Parsed | undefined
 
-  constructor(text: string) {
+  constructor(path: string, text: string) {
+    this.#path = path
     // In YAML a lone carriage return ends a line, and the library takes it as text.
     this.#text = text.replace(/\r\n?/g, "\n")
     this.#parsed = parse(this.#text, this.#lines)
   }
 
-  add(text: string, line?: number): void {
-    const path = MANIFEST_PATH
+  add(code: ProblemCode, text: string, line?: number): void {
+    const path = this.#path
     const message = escapeText(shorten(text, MAX_MESSAGE_CHARS))
-    this.problems.push(line ? { path, line, message } : { path, message })
+    this.problems.push(
+      line ? { code, path, line, message } : { code, path, message },
+    )
+  }
+
+  #addWrong({ code, message }: Wrong, line?: number): void {
+    this.add(code, message, line)
   }
 
   line(node: unknown): number {
@@ -125,9 +139,10 @@ export class ManifestReader {
     return this.#lines.linePos(offset).line
   }
 
-  root(): Mapping | undefined {
+  /** The mapping at the top of the file. `example` is a field that the file could have. */
+  root(example: string): Mapping | undefined {
     if (!this.#parsed) {
-      this.add(TOO_DEEP)
+      this.add("too-deep", TOO_DEEP)
       return undefined
     }
     const { document, errors } = this.#parsed
@@ -137,11 +152,11 @@ export class ManifestReader {
       // An error at the end of the file is on the line after the last one.
       const last = this.#text.trimEnd().split("\n").length
       const line = Math.min(this.#lines.linePos(error.pos[0]).line, last)
-      this.add(yamlError(error), line)
+      this.#addWrong(yamlError(error), line)
       return undefined
     }
     if (!isMap(contents)) {
-      this.add("is not a list of fields, such as `name: marketing`")
+      this.add("wrong-type", `is not a list of fields, such as \`${example}\``)
       return undefined
     }
     return contents
@@ -161,16 +176,20 @@ export class ManifestReader {
   /** The library is more lenient than YAML with these, and other readers are not. */
   #checkLayout(mapping: Mapping, key: ParsedNode, value: Value): void {
     const after = this.#text.slice(key.range[1])
+    const line = this.line(key)
     if (this.#source(key).includes("\n")) {
-      this.add("has a field name in more than one line", this.line(key))
+      this.#addWrong(dispute("has a field name in more than one line"), line)
     } else if (!/^ *:/.test(after)) {
-      this.add("has a field name without its colon beside it", this.line(key))
+      this.#addWrong(
+        dispute("has a field name without its colon beside it"),
+        line,
+      )
     } else if (
       isScalar(key) &&
       key.type === "PLAIN" &&
       /^ *:[[{]/.test(after)
     ) {
-      this.add("has no space after the colon", this.line(key))
+      this.#addWrong(dispute("has no space after the colon"), line)
     }
     this.checkClosing(mapping, value)
   }
@@ -180,8 +199,10 @@ export class ManifestReader {
     if (parent.flow || !isCollection(value) || !value.flow) return
     const closing = this.#lines.linePos(value.range[1] - 1)
     if (closing.col <= this.#lines.linePos(parent.range[0]).col) {
-      this.add(
-        "has a closing bracket that is not indented: put spaces before it",
+      this.#addWrong(
+        dispute(
+          "has a closing bracket that is not indented: put spaces before it",
+        ),
         closing.line,
       )
     }
@@ -193,9 +214,13 @@ export class ManifestReader {
       const line = this.line(key)
       const name = this.#keyName(key)
       if (!shape.fields.includes(name)) {
-        this.add(`${quote(name)} is not a field of ${shape.of}`, line)
+        const instead = shape.renamed?.get(name)
+        const hint = instead ? `: write ${instead}` : ""
+        const message = `${quote(name)} is not a field of ${shape.of}${hint}`
+        this.add("unknown-field", message, line)
       } else if (fields.has(name)) {
-        this.add(`${name} is in ${shape.in} more than once`, line)
+        const message = `${name} is in ${shape.in} more than once`
+        this.add("duplicate-field", message, line)
       } else {
         this.#checkLayout(mapping, key, value)
         fields.set(name, { line, value })
@@ -209,11 +234,12 @@ export class ManifestReader {
     const character = disputedCharacter(this.#text)
     if (character) {
       const { line } = this.#lines.linePos(character.index)
-      this.add(character.message, line)
+      this.#addWrong(character, line)
     }
     for (const offset of this.#parsed?.directives ?? []) {
       const { line } = this.#lines.linePos(offset)
-      this.add("has a YAML directive (a line that starts with %)", line)
+      const message = "has a YAML directive (a line that starts with %)"
+      this.add("yaml-directive", message, line)
     }
     if (!this.#parsed) return
     visit(this.#parsed.document, {
@@ -233,8 +259,10 @@ export class ManifestReader {
     const character = /[:?]/.exec(value)?.[0]
     if (!character) return
     const name = character === ":" ? "colon" : "question mark"
-    this.add(
-      `has a ${name} in text between braces, and not every YAML reader accepts it: write ${quote(value)}, with quotes`,
+    this.#addWrong(
+      dispute(
+        `has a ${name} in text between braces, and not every YAML reader accepts it: write ${quote(value)}, with quotes`,
+      ),
       this.line(node),
     )
   }
@@ -242,12 +270,14 @@ export class ManifestReader {
   #checkNode(node: Node, format: Format): void {
     const line = this.line(node)
     if (isAlias(node)) {
-      this.add(`has a YAML alias, *${node.source}`, line)
+      this.add("yaml-alias", `has a YAML alias, *${node.source}`, line)
       return
     }
-    if (node.anchor) this.add(`has a YAML anchor, &${node.anchor}`, line)
-    if (node.tag) this.add(`has a YAML tag, ${node.tag}`, line)
+    if (node.anchor) {
+      this.add("yaml-anchor", `has a YAML anchor, &${node.anchor}`, line)
+    }
+    if (node.tag) this.add("yaml-tag", `has a YAML tag, ${node.tag}`, line)
     const wrong = isScalar(node) && disputedSource(this.#source(node), format)
-    if (wrong) this.add(wrong, line)
+    if (wrong) this.#addWrong(wrong, line)
   }
 }
