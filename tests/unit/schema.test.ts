@@ -447,7 +447,7 @@ describe("agent-3.schema.json and the reader of agent.yaml", () => {
           near({}),
         ),
       },
-      { requiredKeys: [] },
+      { requiredKeys: ["name"] },
     )
     let valid = 0
     fc.assert(
