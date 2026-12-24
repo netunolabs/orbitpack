@@ -1,5 +1,5 @@
-# The gate of every PR and every push to main or next, and the release after it. Each job
-# calls `just`, the same command that runs locally. Next releases prereleases.
+# The gate of every PR and push to main or next, and the release after it (next: prereleases).
+# Each job calls `just`, the same command that runs locally.
 
 name: ci
 
@@ -301,7 +301,7 @@ jobs:
           fi
 
   # The token can only start workflows in the tap, which takes the version from npm and checks
-  # its provenance. Nothing here can write to the tap. A prerelease stays out of Homebrew.
+  # its provenance. Nothing here can write to the tap.
   homebrew:
     name: homebrew
     needs: [release, npm]
