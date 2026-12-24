@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-without-name: 1 problem
+
+  agents/writer/agent.yaml  name is missing
+

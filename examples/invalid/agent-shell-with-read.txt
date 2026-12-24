@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-shell-with-read: 1 problem
+
+  agents/writer/agent.yaml:3  files is read and shell is true, but a shell also writes: change files to write, or remove shell
+

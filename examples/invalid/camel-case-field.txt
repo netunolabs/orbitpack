@@ -1,0 +1,4 @@
+✗ examples/invalid/camel-case-field: 1 problem
+
+  agents/writer/agent.yaml:2  "defaultModel" is not a field of agent.yaml in format 3: write default_model
+

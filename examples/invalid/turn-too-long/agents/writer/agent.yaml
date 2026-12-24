@@ -1,0 +1,3 @@
+name: Writer
+limits:
+  turn_ms: 86400001

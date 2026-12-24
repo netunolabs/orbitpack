@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-yaml-in-format-2: 1 problem
+
+  agents/writer/agent.yaml  is not part of the pack format
+

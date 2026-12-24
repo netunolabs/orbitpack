@@ -1,0 +1,4 @@
+✗ examples/invalid/missing-agent-yaml: 1 problem
+
+  agents/writer/agent.yaml  is missing
+
