@@ -145,7 +145,7 @@ $ orbitpack validate marketing
 
 ## In CI
 
-A GitHub Actions workflow that checks a pack in every pull request. Set the version, because the CLI can still change. The one below reads only format 1: for a pack of format 2, use 0.2.0 or later:
+A GitHub Actions workflow that checks a pack in every pull request. Set the version, because the CLI can still change. The one below reads only format 1: for a pack of format 2, use 0.3.0 or later:
 
 ```yaml
 name: packs

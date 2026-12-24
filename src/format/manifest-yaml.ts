@@ -218,7 +218,7 @@ export class ManifestReader {
     if (!this.#parsed) return
     visit(this.#parsed.document, {
       Node: (key, node, path) => {
-        this.#checkNode(node)
+        this.#checkNode(node, format)
         const inBraces = path.findLast(isCollection)?.flow
         if (format !== 1 && inBraces && key !== "key") this.#checkQuotes(node)
       },
@@ -239,7 +239,7 @@ export class ManifestReader {
     )
   }
 
-  #checkNode(node: Node): void {
+  #checkNode(node: Node, format: Format): void {
     const line = this.line(node)
     if (isAlias(node)) {
       this.add(`has a YAML alias, *${node.source}`, line)
@@ -247,7 +247,7 @@ export class ManifestReader {
     }
     if (node.anchor) this.add(`has a YAML anchor, &${node.anchor}`, line)
     if (node.tag) this.add(`has a YAML tag, ${node.tag}`, line)
-    const wrong = isScalar(node) && disputedSource(this.#source(node))
+    const wrong = isScalar(node) && disputedSource(this.#source(node), format)
     if (wrong) this.add(wrong, line)
   }
 }

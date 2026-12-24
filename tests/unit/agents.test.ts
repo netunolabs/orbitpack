@@ -205,7 +205,7 @@ describe("the agents of format 2", () => {
     const text = `${manifestText({ format: "2", agents })}author: someone\n`
     expect(manifestReasons(text).sort()).toEqual(
       [
-        'pack.yaml:6 model "Large One" is not a model id, such as "example/large-1": use letters, digits and . _ : / @ - and start with a letter or a digit',
+        'pack.yaml:6 model "Large One" is not a model id, such as "example/large-1": use letters, digits and . _ : / @ ~ - and start with a letter, a digit, @ or ~',
         'pack.yaml:8 files must be read or write, not "all"',
         `pack.yaml:9 ${BOOLEAN}`,
         'pack.yaml:10 "network" is not a field of capabilities in format 2',
@@ -223,12 +223,21 @@ describe("model", () => {
     expect(settingsOf(`model: "${model}"`)).toEqual({ model })
   })
 
-  it.each(["example/large-1", "example/large:latest", "a@b", "4.1-mini"])(
-    "does not need quotes: %s",
-    (model) => {
-      expect(settingsOf(`model: ${model}`)).toEqual({ model })
-    },
-  )
+  it.each([
+    "example/large-1",
+    "example/large:latest",
+    "a@b",
+    "4.1-mini",
+    "~example/large",
+  ])("does not need quotes: %s", (model) => {
+    expect(settingsOf(`model: ${model}`)).toEqual({ model })
+  })
+
+  it("needs quotes when it starts with an at sign", () => {
+    expect(reasonsOf("model: @example/large-1")).toEqual([
+      "pack.yaml:6 has a value that starts with a special character: put the whole value in quotes",
+    ])
+  })
 
   it.each(NOT_MODELS)("refuses %s", (_, value) => {
     expect(reasonsOf(`model: ${JSON.stringify(value)}`)).toHaveLength(1)

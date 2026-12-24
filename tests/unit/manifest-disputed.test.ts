@@ -5,6 +5,8 @@ import { bytes, MANIFEST } from "../support/pack.ts"
 
 const ESCAPE =
   "has a surrogate escape, such as \\uD83D: write the character itself"
+const SLASH =
+  "has a backslash before a slash, and not every YAML reader accepts it: write only the slash"
 const EMPTY_LINE = "has an empty line after a backslash: remove one of the two"
 const BRACKET =
   "has a closing bracket that is not indented: put spaces before it"
@@ -47,6 +49,21 @@ describe("the YAML that readers do not agree on", () => {
     ["a backslash at the end of a line", '"Ads \\\\\n  for"', "Ads \\ for"],
   ])("accepts %s", (_, yaml, description) => {
     expect(descriptionOf(manifestText({ description: yaml }))).toBe(description)
+  })
+
+  it.each(["a\\/b", "a\\\\\\/b"])(
+    "refuses an escaped slash in format 2 and not in format 1: %s",
+    (escaped) => {
+      const text = (format: string) =>
+        manifestText({ format, description: `"${escaped}"` })
+      expect(manifestReasons(text("2"))).toEqual([`pack.yaml:6 ${SLASH}`])
+      expect(manifestReasons(text("1"))).toEqual([])
+    },
+  )
+
+  it("accepts a slash after an escaped backslash in format 2", () => {
+    const text = manifestText({ format: "2", description: '"a\\\\/b"' })
+    expect(descriptionOf(text)).toBe("a\\/b")
   })
 
   it.each(["", "  "])("refuses an empty line after a backslash: %j", (line) => {

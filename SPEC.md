@@ -78,7 +78,7 @@ agents:
 | Field | Required | Rule |
 | --- | --- | --- |
 | `slug` | yes | The slug of the agent |
-| `model` | no | The id of the model that the agent asks for: 1 to 200 characters that match `[A-Za-z0-9][A-Za-z0-9._:/@-]*`. The format does not say which ids exist |
+| `model` | no | The id of the model that the agent asks for: 1 to 200 characters that match `[A-Za-z0-9@~][A-Za-z0-9._:/@~-]*`. An id that starts with `@` needs quotes, as in any YAML. The format does not say which ids exist |
 | `capabilities` | no | A mapping with what the agent asks to do besides talking |
 | `limits` | no | A mapping with when to stop the agent |
 
@@ -103,10 +103,12 @@ The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with
 - tabs, not even in a comment;
 - directives, duplicate keys, anchors, aliases or tags;
 - a field name in more than one line, or without its colon beside it;
+- a field name without quotes and with a brace or a bracket right after its colon, such as `{ limits:{ maxSteps: 1 } }`;
 - surrogate escapes, such as `\uD83D`, not even as a pair that makes one character;
 - a block of text with an indentation number, such as `|2`;
 - the characters U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF, unless they are written as escapes;
-- in format 2, a string with a colon or a question mark and without quotes between braces or brackets, such as `{ model: a:b }`.
+- in format 2, a string with a colon or a question mark and without quotes between braces or brackets, such as `{ model: a:b }`;
+- in format 2, a backslash before a slash in a string in double quotes, such as `"a\/b"`.
 
 Each value has one type, and nothing is converted:
 
@@ -178,7 +180,7 @@ A writer SHOULD set the time in the gzip header to `0` and the operating system 
 | Version | What changed |
 | --- | --- |
 | 1 | The first one |
-| 2 | An agent can have [fields](#an-agent-with-fields-format-2): `model`, `capabilities` and `limits`. A string with a colon or a question mark needs quotes between braces or brackets. Everything else is as in format 1 |
+| 2 | An agent can have [fields](#an-agent-with-fields-format-2): `model`, `capabilities` and `limits`. A string with a colon or a question mark needs quotes between braces or brackets, and a slash is written without a backslash before it. Everything else is as in format 1 |
 
 Every version keeps this: `pack.yaml` follows the rules in [Text](#text) and is a YAML mapping of at most 64 KiB, with `format` as an integer in decimal digits. In a `.pack` file it is the first entry of a tar archive compressed with gzip. A reader looks at `format` before any other rule. When it does not know that version, it MUST refuse the pack and give that as the only reason.
 

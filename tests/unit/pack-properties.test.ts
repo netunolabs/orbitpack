@@ -29,7 +29,7 @@ const descriptions = fc
 
 const settings = fc.record(
   {
-    model: fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,20}$/),
+    model: fc.stringMatching(/^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]{0,20}$/),
     capabilities: fc.constantFrom(
       ...[{}, { files: "read" }, { shell: true }, { files: "write" }],
     ),

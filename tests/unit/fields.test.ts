@@ -123,7 +123,7 @@ describe("checkModel", () => {
 
   it.each(NOT_MODELS)("refuses %s", (_, value) => {
     expect(checkModel(value)).toBe(
-      `${quote(value)} is not a model id, such as "example/large-1": use letters, digits and . _ : / @ - and start with a letter or a digit`,
+      `${quote(value)} is not a model id, such as "example/large-1": use letters, digits and . _ : / @ ~ - and start with a letter, a digit, @ or ~`,
     )
   })
 
