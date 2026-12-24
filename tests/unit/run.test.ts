@@ -11,7 +11,7 @@ import {
   namesIn,
   WINDOWS,
 } from "../support/disk.ts"
-import { MANIFEST, packFiles } from "../support/pack.ts"
+import { MANIFEST, MANIFEST_2, packFiles } from "../support/pack.ts"
 
 const VALID = "✓ marketing 1.0.0, 1 agent\n"
 const SEE_HELP = "Run orbitpack --help to see the commands.\n"
@@ -67,6 +67,16 @@ describe("run validate", () => {
     const valid = { exit: 0, out: VALID, err: "" }
     expect(await orbitpack(cwd, "validate", "marketing")).toEqual(valid)
     await orbitpack(cwd, "build", "marketing")
+    expect(await orbitpack(cwd, "validate", "marketing.pack")).toEqual(valid)
+  })
+
+  it("shows what the agents of format 2 ask for", async () => {
+    const cwd = await workFolder({ "pack.yaml": MANIFEST_2 })
+    const out = `${VALID}  ads  model: example/large-1, files: write, shell: true, maxSteps: 40, commandDeadlineMs: 60000\n`
+    const valid = { exit: 0, out, err: "" }
+    expect(await orbitpack(cwd, "validate", "marketing")).toEqual(valid)
+    const built = await orbitpack(cwd, "build", "marketing")
+    expect(built.out.startsWith(`${out}  marketing.pack  `)).toBe(true)
     expect(await orbitpack(cwd, "validate", "marketing.pack")).toEqual(valid)
   })
 

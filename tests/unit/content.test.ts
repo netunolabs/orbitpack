@@ -9,7 +9,7 @@ import {
 import { readManifestOf } from "../../src/format/pack.ts"
 import type { Result } from "../../src/format/problem.ts"
 import { accepted } from "../support/accepted.ts"
-import { bytes, packFiles } from "../support/pack.ts"
+import { bytes, MANIFEST_2, packFiles } from "../support/pack.ts"
 import { reasons } from "../support/problems.ts"
 
 const PROMPT = "agents/ads/prompt.md"
@@ -70,6 +70,37 @@ describe("checkContent", () => {
       ],
       files,
     })
+  })
+
+  it("returns what each agent asks for in format 2, beside its prompt", () => {
+    const files = packFiles({
+      "pack.yaml": `${MANIFEST_2}  - seo\n`,
+      "agents/seo/prompt.md": "You check pages.",
+    })
+    const pack = accepted(
+      check(files, { agentFolders: new Set(["seo", "ads"]) }),
+    )
+    expect(pack.manifest).toMatchObject({ format: 2, agents: ["ads", "seo"] })
+    expect(pack.agents).toStrictEqual([
+      {
+        slug: "ads",
+        prompt: "You write ads.\n",
+        model: "example/large-1",
+        capabilities: { files: "write", shell: true },
+        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+      },
+      { slug: "seo", prompt: "You check pages." },
+    ])
+  })
+
+  it("compares the folders with the slugs of format 2, in both directions", () => {
+    const files = packFiles({
+      "pack.yaml": MANIFEST_2.replace("slug: ads", "slug: seo"),
+    })
+    expect(reasons(check(files))).toEqual([
+      'pack.yaml:5 agent "seo" is in the list, but there is no agents/seo',
+      'agents/ads agent "ads" is not in the agents list of pack.yaml',
+    ])
   })
 
   it.each([

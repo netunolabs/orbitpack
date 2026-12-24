@@ -1,0 +1,4 @@
+✗ examples/invalid/unknown-capability: 1 problem
+
+  pack.yaml:8  "network" is not a field of capabilities in format 2
+

@@ -1,0 +1,8 @@
+format: 2
+name: newsletter
+version: 1.0.0
+agents:
+  - writer
+  - model: example/large-1
+    capabilities:
+      files: read

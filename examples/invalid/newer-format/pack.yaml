@@ -1,4 +1,4 @@
-format: 2
+format: 3
 name: My Newsletter
 version: "2"
 workflows:

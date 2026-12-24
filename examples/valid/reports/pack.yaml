@@ -1,0 +1,17 @@
+format: 2
+name: reports
+version: 1.0.0
+description: Agents that plan a report, make its charts from a spreadsheet, and check the numbers.
+agents:
+  - outline # It only talks: it asks for no model, no files and no shell.
+  - slug: charts
+    model: example/large-1
+    capabilities:
+      files: write
+      shell: true
+    limits:
+      maxSteps: 40
+      commandDeadlineMs: 60000
+  - slug: fact-check
+    capabilities:
+      files: read

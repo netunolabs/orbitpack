@@ -1,0 +1,5 @@
+✗ examples/invalid/agent-fields-in-format-1: 2 problems
+
+  pack.yaml:5  agent must be text
+  agents/writer  agent "writer" is not in the agents list of pack.yaml
+

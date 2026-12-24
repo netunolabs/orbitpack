@@ -1,0 +1,4 @@
+✗ examples/invalid/shell-yes: 1 problem
+
+  pack.yaml:7  shell must be true or false, in lowercase and without quotes
+

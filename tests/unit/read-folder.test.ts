@@ -248,16 +248,16 @@ describe("readPackFolder", () => {
   )
 
   it("gives an unknown format as the only reason", async () => {
-    const files = { [MANIFEST_FILE]: "format: 2\nname: X\n", "README.md": "x" }
+    const files = { [MANIFEST_FILE]: "format: 3\nname: X\n", "README.md": "x" }
     expect(await reasonsOf(files)).toEqual([
-      "pack.yaml:1 format 2 is not supported by this version of orbitpack, which reads format 1",
+      "pack.yaml:1 format 3 is not supported by this version of orbitpack, which reads formats 1 and 2",
     ])
   })
 
   it.skipIf(NO_PERMISSIONS)(
     "looks at format before it opens any other file",
     async () => {
-      const root = await folderOf(packFiles({ [MANIFEST_FILE]: "format: 2\n" }))
+      const root = await folderOf(packFiles({ [MANIFEST_FILE]: "format: 3\n" }))
       await forbid(join(root, "agents"))
       expect(reasons(await readPackFolder(root))).toHaveLength(1)
     },

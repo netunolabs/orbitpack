@@ -1,6 +1,8 @@
-# The pack format, version 1
+# The pack format, versions 1 and 2
 
-A **pack** is a versioned set of AI building blocks in one file, such as `marketing.pack`. In format 1 the building blocks are agents, and an agent is its prompt. Workflows, apps and environments will join in later versions of the format.
+A **pack** is a versioned set of AI building blocks in one file, such as `marketing.pack`. The building blocks are agents. In format 1 an agent is its prompt. In format 2 it can also ask for a model, for capabilities and for limits. Workflows, apps and environments will join in later versions of the format.
+
+This document has the rules of both versions. A rule that does not name a version holds for both, and [Versions of the format](#versions-of-the-format) says what changed.
 
 A pack carries definitions only. Conversations, run history, generated files and credentials stay out of it. How a tool installs or runs a pack is outside this document.
 
@@ -38,32 +40,85 @@ agents:
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `format` | yes | The version of this format, not of the pack: the digit `1`, without quotes |
+| `format` | yes | The version of this format, not of the pack: the digit `1` or `2`, without quotes |
 | `name` | yes | The slug of the pack |
 | `version` | yes | The version of the pack: a full [SemVer 2.0.0](https://semver.org) version, up to 256 characters |
 | `description` | no | One line of text, 1 to 280 characters |
-| `agents` | yes | The slugs of the agents, at least one, with no repeats. The order means nothing |
+| `agents` | yes | The list of the agents, at least one, with no repeated slug. The order means nothing |
 
 - A **slug** has 1 to 64 characters: lowercase ASCII letters, digits, and single hyphens between them. The whole value matches `[a-z0-9]+(-[a-z0-9]+)*`. Names that Windows reserves are not slugs: `con`, `prn`, `aux`, `nul`, `com0` to `com9` and `lpt0` to `lpt9`.
-- The `agents` list and the folders in `agents/` MUST match, in both directions.
-- An unknown field makes the pack invalid.
+- In format 1, each item of `agents` is a slug. In format 2, it is a slug or [an agent with fields](#an-agent-with-fields-format-2).
+- The slugs in `agents` and the folders in `agents/` MUST match, in both directions.
+- An unknown field, at any level, makes the pack invalid.
 - The `version` matches the [regular expression that SemVer suggests](https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string), in full. There is no `v` in front.
 - After YAML escapes are read, the `description` has no control characters (so no line break), no U+2028 or U+2029, no surrogates, and no characters that reorder text (U+202A to U+202E, U+2066 to U+2069).
 
 A pack is identified by `name` and `version`, compared character by character. The name of the folder or of the `.pack` file means nothing.
+
+### An agent with fields (format 2)
+
+In format 2, an item of `agents` is the slug alone, as in format 1, or a mapping with the slug and what the agent asks for. One list can have both:
+
+```yaml
+format: 2
+name: reports
+version: 1.0.0
+agents:
+  - outline
+  - slug: charts
+    model: example/large-1
+    capabilities:
+      files: write
+      shell: true
+    limits:
+      maxSteps: 40
+      commandDeadlineMs: 60000
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `slug` | yes | The slug of the agent |
+| `model` | no | The id of the model that the agent asks for: 1 to 200 characters that match `[A-Za-z0-9@~][A-Za-z0-9._:/@~-]*`. An id that starts with `@` needs quotes, as in any YAML. The format does not say which ids exist |
+| `capabilities` | no | A mapping with what the agent asks to do besides talking |
+| `limits` | no | A mapping with when to stop the agent |
+
+Every field of `capabilities` and `limits` is optional, and so an empty mapping, `{}`, is valid:
+
+| Field | Value | What it asks for |
+| --- | --- | --- |
+| `capabilities.files` | `read` or `write` | `read`: to read, list and search files. `write`: also to create, change and delete them. They are the files that the host gives the agent to work on, not the ones of the pack |
+| `capabilities.shell` | A boolean | `true`: to run commands, and so also to do everything that `files: write` does. `false` is the same as no field |
+| `limits.maxSteps` | An integer from 1 to 10000 | To stop after this many steps in one turn. A turn is all the work that answers one message, and a step is one response of the model, with the tools that it calls |
+| `limits.commandDeadlineMs` | An integer from 1 to 86400000, which is 24 hours | To stop a command of the shell that runs for longer than this many milliseconds |
+
+- An agent with no capability only talks: it asks for no files and no shell.
+- `files: read` together with `shell: true` is invalid, because a shell writes files anyway.
+
+These fields are **requests, not permissions**. The host, which is the tool that runs the agent, decides what the agent gets. It MAY refuse the pack, use another model, give fewer capabilities or set lower limits. Where a pack asks for no model or no limit, the host chooses.
+
+### The YAML of the manifest
 
 The manifest is one [YAML 1.2](https://yaml.org/spec/1.2.2/) document, read with the core schema, up to 64 KiB. YAML readers disagree on some of YAML, so the manifest MUST NOT have:
 
 - tabs, not even in a comment;
 - directives, duplicate keys, anchors, aliases or tags;
 - a field name in more than one line, or without its colon beside it;
+- a field name without quotes and with a brace or a bracket right after its colon, such as `{ limits:{ maxSteps: 1 } }`;
 - surrogate escapes, such as `\uD83D`, not even as a pair that makes one character;
 - a block of text with an indentation number, such as `|2`;
-- the characters U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF, unless they are written as escapes.
+- the characters U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF, unless they are written as escapes;
+- in format 2, a string with a colon or a question mark and without quotes between braces or brackets, such as `{ model: a:b }`;
+- in format 2, a backslash before a slash in a string in double quotes, such as `"a\/b"`.
 
-Apart from `format`, every value is a string, and nothing is converted. A plain `1.0`, `123` or `true`, or an empty value, is not a string. Write `version: 1.0.0`, and quote a slug such as `"123"`.
+Each value has one type, and nothing is converted:
 
-Many tools still read YAML 1.1, where more plain values are not strings. These values MUST be in quotes, or in a block of text. Case does not matter in the patterns, and they match the whole value:
+| Type | Fields | How it is written |
+| --- | --- | --- |
+| Integer | `format`, and in format 2 `maxSteps` and `commandDeadlineMs` | Plain decimal digits that match `[1-9][0-9]*`. Quotes, a sign, a zero in front, a dot, an exponent, an underscore or another base are invalid |
+| Boolean | In format 2, `shell` | Plain `true` or `false`, in lowercase. Quotes and any other word, such as `True`, `yes` or `on`, are invalid |
+| String | Every other value | Plain, in quotes or in a block of text. A plain `1.0`, `123` or `true`, or an empty value, is not a string. Write `version: 1.0.0`, and quote a slug such as `"123"` |
+
+YAML 1.1, YAML 1.2 and JSON read these integers and booleans as the same values. For strings that is not so: many tools still read YAML 1.1, where more plain values are not strings. These values MUST be in quotes, or in a block of text. Case does not matter in the patterns, and they match the whole value:
 
 | Plain value | Pattern |
 | --- | --- |
@@ -122,10 +177,15 @@ A writer SHOULD set the time in the gzip header to `0` and the operating system 
 
 `format` goes up whenever the format changes, including when it gains a field or a folder.
 
+| Version | What changed |
+| --- | --- |
+| 1 | The first one |
+| 2 | An agent can have [fields](#an-agent-with-fields-format-2): `model`, `capabilities` and `limits`. A string with a colon or a question mark needs quotes between braces or brackets, and a slash is written without a backslash before it. Everything else is as in format 1 |
+
 Every version keeps this: `pack.yaml` follows the rules in [Text](#text) and is a YAML mapping of at most 64 KiB, with `format` as an integer in decimal digits. In a `.pack` file it is the first entry of a tar archive compressed with gzip. A reader looks at `format` before any other rule. When it does not know that version, it MUST refuse the pack and give that as the only reason.
 
-A pack is checked against the rules of the `format` it declares, even by a reader that knows newer ones. A reader that knows format N SHOULD also read the older ones.
+A pack is checked against the rules of the `format` it declares, even by a reader that knows newer ones: a field of format 2 makes a pack of format 1 invalid. A reader that knows format N SHOULD also read the older ones.
 
 ## What valid does not mean
 
-A valid pack is well formed, not safe. A prompt says whatever its author wrote, and can contain characters that editors do not show. Nothing in a pack proves who made it, and two different packs can carry the same `name` and `version`.
+A valid pack is well formed, not safe. A prompt says whatever its author wrote, and can contain characters that editors do not show. An agent of format 2 can ask for a shell, which runs any command, so a person should see what a pack asks for before it runs. Nothing in a pack proves who made it, and two different packs can carry the same `name` and `version`.

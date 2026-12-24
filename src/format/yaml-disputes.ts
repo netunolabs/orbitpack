@@ -1,7 +1,10 @@
+import type { Format } from "./limits.ts"
 import { codePoint } from "./text.ts"
 
 /** Some YAML readers refuse it, and others join two of them into one character. */
 const SURROGATE_ESCAPE = /(?<!\\)(?:\\\\)*\\(?:u|U0000)[dD][89a-fA-F]/
+/** YAML 1.2 added it for JSON, and the readers of YAML 1.1 refuse the file. */
+const ESCAPED_SLASH = /(?<!\\)(?:\\\\)*\\\//
 /** For YAML, the empty line after a backslash is a line break. The library reads a space. */
 const ESCAPED_EMPTY_LINE = /(?<!\\)(?:\\\\)*\\\n *\n/
 /** The library takes an escaped quote for the closing one when the text ends there. */
@@ -37,7 +40,10 @@ export function disputedCharacter(text: string): Dispute | undefined {
 }
 
 /** What is wrong with a value as it is written in the file, when YAML readers do not agree on it. */
-export function disputedSource(source: string): string | undefined {
+export function disputedSource(
+  source: string,
+  format: Format,
+): string | undefined {
   if (BLOCK_INDENTATION.test(source)) {
     return "has a block of text with an indentation number: write it on one line"
   }
@@ -46,6 +52,9 @@ export function disputedSource(source: string): string | undefined {
   if (source.startsWith("'")) return undefined
   if (SURROGATE_ESCAPE.test(source)) {
     return "has a surrogate escape, such as \\uD83D: write the character itself"
+  }
+  if (format !== 1 && ESCAPED_SLASH.test(source)) {
+    return "has a backslash before a slash, and not every YAML reader accepts it: write only the slash"
   }
   return ESCAPED_EMPTY_LINE.test(source)
     ? "has an empty line after a backslash: remove one of the two"

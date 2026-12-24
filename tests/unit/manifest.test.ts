@@ -7,11 +7,13 @@ import {
   NOT_DESCRIPTIONS,
   WINDOWS_DEVICES,
 } from "../support/manifest-cases.ts"
-import { bytes, MANIFEST } from "../support/pack.ts"
+import { bytes, MANIFEST, MANIFEST_2 } from "../support/pack.ts"
 
 const NOT_FORMAT_1 = "pack.yaml:1 format must be 1, without quotes"
+const NOT_FORMAT_2 = "pack.yaml:1 format must be 2, without quotes"
+const NOT_A_FORMAT = "pack.yaml:1 format must be 1 or 2, without quotes"
 const UNKNOWN_FORMAT =
-  "is not supported by this version of orbitpack, which reads format 1"
+  "is not supported by this version of orbitpack, which reads formats 1 and 2"
 const NOT_A_SLUG =
   'is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"'
 const NOT_A_VERSION = 'is not a full SemVer version, such as "1.0.0"'
@@ -31,8 +33,8 @@ describe("readManifest", () => {
         agents: ["social-media", "ads"],
       },
       agents: new Map([
-        ["social-media", 5],
-        ["ads", 7],
+        ["social-media", { line: 5, settings: {} }],
+        ["ads", { line: 7, settings: {} }],
       ]),
       problems: [],
       unknownFormat: false,
@@ -117,21 +119,40 @@ author: someone
 })
 
 describe("format", () => {
-  it.each(["1", "1 # the version of the format", " 1 "])(
-    "accepts the digit 1: %j",
+  it.each([
+    ["1", 1],
+    ["1 # the version of the format", 1],
+    [" 1 ", 1],
+    ["2", 2],
+    ["2 # the version of the format", 2],
+  ])("accepts the digits 1 and 2: %j", (format, read) => {
+    const { manifest } = readManifest(bytes(manifestText({ format })))
+    expect(manifest?.format).toBe(read)
+  })
+
+  it.each([
+    ...['"1"', "'1'", "1.0", "1e0", "0x1", "0o1", "01", "+1", "true"],
+    "|-\n  1",
+  ])("refuses another way to write 1: %j", (format) => {
+    expect(manifestReasons(manifestText({ format }))).toEqual([NOT_FORMAT_1])
+  })
+
+  it.each(['"2"', "'2'", "2.0", "0x2", "02", "+2"])(
+    "refuses another way to write 2, and still applies the rules of format 2: %j",
     (format) => {
-      expect(manifestReasons(manifestText({ format }))).toEqual([])
+      const text = manifestText({ format, agents: "[{ slug: ads }]" })
+      expect(manifestReasons(text)).toEqual([NOT_FORMAT_2])
     },
   )
 
   it.each([
-    ...['"1"', "'1'", "1.0", "1e0", "0x1", "0o1", "01", "+1", "-1", "1_0"],
-    ...["null", "~", "", "true", "one", "[1]", "{ version: 1 }", "|-\n  1"],
-  ])("refuses another way to write it: %j", (format) => {
-    expect(manifestReasons(manifestText({ format }))).toEqual([NOT_FORMAT_1])
+    ...["-1", "1_0", "1.5", '"3"', "null", "~", "", "one", "[1]"],
+    "{ version: 1 }",
+  ])("names both formats when it is neither of them: %j", (format) => {
+    expect(manifestReasons(manifestText({ format }))).toEqual([NOT_A_FORMAT])
   })
 
-  it.each(["2", "0", "10", "99999999999999999999"])(
+  it.each(["3", "0", "10", "99999999999999999999"])(
     "refuses format %s, which it does not know",
     (format) => {
       const content = bytes(manifestText({ format }))
@@ -143,17 +164,17 @@ describe("format", () => {
   )
 
   it.each([
-    ["every field is wrong", "format: 2\nname: 1\nversion: v1\nagents: 3\n", 1],
-    ["there are new fields", "workflows: [brief]\nformat: 2\n", 2],
-    ["the others are missing", "format: 2\n", 1],
-    ["a field is repeated", "format: 2\nname: a\nname: b\n", 1],
-    ["format is repeated", "format: 2\nformat: 1\n", 1],
-    ["there are anchors, aliases and tags", "format: !!int &a 2\nb: *a\n", 1],
-    ["there is a directive", "%YAML 1.1\n---\nformat: 2\n", 3],
-    ["the field is in quotes", '{ "format": 2, name: 1 }', 1],
+    ["every field is wrong", "format: 3\nname: 1\nversion: v1\nagents: 3\n", 1],
+    ["there are new fields", "workflows: [brief]\nformat: 3\n", 2],
+    ["the others are missing", "format: 3\n", 1],
+    ["a field is repeated", "format: 3\nname: a\nname: b\n", 1],
+    ["format is repeated", "format: 3\nformat: 1\n", 1],
+    ["there are anchors, aliases and tags", "format: !!int &a 3\nb: *a\n", 1],
+    ["there is a directive", "%YAML 1.1\n---\nformat: 3\n", 3],
+    ["the field is in quotes", '{ "format": 3, name: 1 }', 1],
   ])("gives an unknown format as the only reason when %s", (_, text, line) => {
     expect(manifestReasons(text)).toEqual([
-      `pack.yaml:${line} format 2 ${UNKNOWN_FORMAT}`,
+      `pack.yaml:${line} format 3 ${UNKNOWN_FORMAT}`,
     ])
   })
 })
@@ -284,6 +305,7 @@ describe("readManifest, for any content", () => {
       "agents:",
       "1.0",
     ),
+    fc.constantFrom("slug: a\n", "capabilities:", "limits:", "shell: true\n"),
   )
 
   it("answers any bytes", () => {
@@ -298,15 +320,21 @@ describe("readManifest, for any content", () => {
     )
   })
 
-  it("answers a valid manifest with something put in the middle", () => {
-    const place = fc.nat({ max: MANIFEST.length })
-    fc.assert(
-      fc.property(place, place, fragment, (start, end, part) => {
-        expectAnswer(
-          bytes(MANIFEST.slice(0, start) + part + MANIFEST.slice(end)),
-        )
-      }),
-      { numRuns: 2000 },
-    )
-  })
+  it.each([
+    ["format 1", MANIFEST],
+    ["format 2", MANIFEST_2],
+  ])(
+    "answers a valid manifest of %s with something put in the middle",
+    (_, manifest) => {
+      const place = fc.nat({ max: manifest.length })
+      fc.assert(
+        fc.property(place, place, fragment, (start, end, part) => {
+          expectAnswer(
+            bytes(manifest.slice(0, start) + part + manifest.slice(end)),
+          )
+        }),
+        { numRuns: 2000 },
+      )
+    },
+  )
 })

@@ -1,0 +1,4 @@
+✗ examples/invalid/model-colon-in-braces: 1 problem
+
+  pack.yaml:5  has a colon in text between braces, and not every YAML reader accepts it: write "example/large:latest", with quotes
+

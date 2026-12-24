@@ -5,7 +5,7 @@
 
 A **pack** is a versioned set of AI agents in one file, such as `marketing.pack`. You edit it as a folder of plain text and share it as a file, and the same folder gives the same file on any machine.
 
-orbitpack is the open format, with a validator, a CLI and a library. It is not tied to any AI tool: each one decides how to install and run the agents. In format 1 an agent is its prompt. Workflows, apps and environments will come in later formats.
+orbitpack is the open format, with a validator, a CLI and a library. It is not tied to any AI tool: each one decides how to install and run the agents. An agent is its prompt and, in format 2, [what it asks for](#what-an-agent-asks-for): a model, files, a shell, limits. Workflows, apps and environments will come in later formats.
 
 ## A pack in 30 seconds
 
@@ -52,6 +52,49 @@ $ orbitpack build marketing
 The folder is in [`examples/valid/marketing`](examples/valid/marketing). A `.pack` file is a `.tar.gz`, so `tar -xzf marketing.pack` takes the files out. Only `orbitpack build` makes a valid one: an archive made with `tar` is refused.
 
 orbitpack never changes a byte of your files. If the folder is in Git, add `* text=auto eol=lf` to `.gitattributes`. Without it, Git on Windows can change the line endings, and the same commit gives another file.
+
+## What an agent asks for
+
+In format 2, an agent in the list can have fields. All of them but `slug` are optional, and an agent that needs none is still only its slug:
+
+```yaml
+format: 2
+name: reports
+version: 1.0.0
+description: Agents that plan a report, make its charts from a spreadsheet, and check the numbers.
+agents:
+  - outline # It only talks: it asks for no model, no files and no shell.
+  - slug: charts
+    model: example/large-1
+    capabilities:
+      files: write
+      shell: true
+    limits:
+      maxSteps: 40
+      commandDeadlineMs: 60000
+  - slug: fact-check
+    capabilities:
+      files: read
+```
+
+| Field | What it asks for |
+| --- | --- |
+| `model` | The id of a model. Which ids exist depends on the tool that runs the agent |
+| `capabilities.files` | `read` to read, list and search files, or `write` to also create, change and delete them |
+| `capabilities.shell` | `true` to run commands. A shell also writes files, so it does not go with `files: read` |
+| `limits.maxSteps` | To stop after this many responses of the model in one turn |
+| `limits.commandDeadlineMs` | To stop a command that runs for longer than this, in milliseconds |
+
+These are requests, not permissions: the tool that runs the agent can refuse them, or give less. `orbitpack` shows them, so that you know before you run a pack:
+
+```console
+$ orbitpack validate reports
+✓ reports 1.0.0, 3 agents
+  charts  model: example/large-1, files: write, shell: true, maxSteps: 40, commandDeadlineMs: 60000
+  fact-check  files: read
+```
+
+The folder is in [`examples/valid/reports`](examples/valid/reports). To move a pack to format 2, change the digit: a list of slugs is valid in both. A pack that asks for nothing can stay in format 1.
 
 ## Install
 
@@ -102,7 +145,7 @@ $ orbitpack validate marketing
 
 ## In CI
 
-A GitHub Actions workflow that checks a pack in every pull request. Set the version, because the CLI can still change:
+A GitHub Actions workflow that checks a pack in every pull request. Set the version, because the CLI can still change. The one below reads only format 1: for a pack of format 2, use 0.3.0 or later:
 
 ```yaml
 name: packs
@@ -132,8 +175,8 @@ const pack = await openPack("marketing")
 if (pack.ok) {
   const { manifest, agents, files } = pack.value
   console.log(manifest.name, manifest.version)
-  for (const { slug, prompt } of agents) {
-    console.log(slug, prompt.length)
+  for (const { slug, prompt, model, capabilities, limits } of agents) {
+    console.log(slug, prompt.length, model, capabilities?.shell, limits?.maxSteps)
   }
 
   const file = encodePack(files)
@@ -148,7 +191,7 @@ if (pack.ok) {
 | Function | What it does |
 | --- | --- |
 | `openPack(path: string): Promise<Result<Pack>>` | Reads and validates a folder or a `.pack` file. Rejects when the path does not exist or cannot be read |
-| `openAgent(path: string): Promise<Result<Agent>>` | Reads and validates the folder of one agent, such as `marketing/agents/ads`, without its pack. The name of the folder is the slug, and the paths of the problems start inside it. Rejects when the path does not exist or cannot be read |
+| `openAgent(path: string): Promise<Result<Agent>>` | Reads and validates the folder of one agent, such as `marketing/agents/ads`, without its pack: the slug, which is the name of the folder, and the prompt. The paths of the problems start inside it. Rejects when the path does not exist or cannot be read |
 | `decodePack(file: Uint8Array): Result<Pack>` | Reads and validates the bytes of a `.pack` file |
 | `encodePack(files: Files): Result<Uint8Array<ArrayBuffer>>` | Validates the files, a `ReadonlyMap` from path to bytes, and returns the bytes of the `.pack` file |
 
@@ -161,6 +204,8 @@ const agent = await openAgent("marketing/agents/ads")
 if (agent.ok) console.log(agent.value.slug, agent.value.prompt.length)
 ```
 
+The folder of an agent does not say what the agent asks for, because that is in `pack.yaml`. When you need it, read the pack with `openPack`, and take the agent from `agents`. A field that the manifest does not have is not in the agent either: orbitpack fills in no default.
+
 A `Result` is `{ ok: true, value }` or `{ ok: false, problems }`. The `message` of a problem is safe to print. The `path` comes from the pack as it is, so escape it before you print it.
 
 ## Editor support
@@ -171,7 +216,7 @@ This comment at the top of `pack.yaml` gives completion and errors in editors th
 # yaml-language-server: $schema=https://unpkg.com/orbitpack/schema/pack-1.schema.json
 ```
 
-The schema only knows the manifest. `orbitpack validate` checks the whole pack.
+For format 2, the file is `pack-2.schema.json`. The schema only knows the manifest. `orbitpack validate` checks the whole pack.
 
 ## Limits
 
@@ -182,16 +227,19 @@ The schema only knows the manifest. `orbitpack validate` checks the whole pack.
 | A `prompt.md` | 256 KiB |
 | A slug: the name of the pack or of an agent | 64 characters |
 | The description | 280 characters |
+| The id of a model | 200 characters |
+| `maxSteps` | 10,000 |
+| `commandDeadlineMs` | 86,400,000, which is 24 hours |
 
 ## What valid does not mean
 
-`orbitpack validate` checks the form of a pack. It does not tell you that the prompts are safe, or who wrote them. Read the prompts of a pack before you run it: they can ask an agent for anything, and can contain characters that your editor does not show.
+`orbitpack validate` checks the form of a pack. It does not tell you that the prompts are safe, or who wrote them. Read the prompts of a pack before you run it: they can ask an agent for anything, and can contain characters that your editor does not show. Look at what the agents ask for, too: a shell runs any command.
 
 ## Status
 
 orbitpack is in 0.x, so a new minor version can change the CLI and the library.
 
-Format 1 does not change. A new rule or a new field goes into a new format number, and orbitpack will keep reading the older ones. A pack that follows [SPEC.md](SPEC.md) today stays valid.
+orbitpack reads formats 1 and 2, and neither of them changes. A new rule or a new field goes into a new format number, and orbitpack will keep reading the older ones. A pack that follows [SPEC.md](SPEC.md) today stays valid.
 
 ## More
 

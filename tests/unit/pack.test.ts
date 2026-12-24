@@ -6,14 +6,14 @@ import { decodePack, encodePack, type Files } from "../../src/index.ts"
 import { accepted } from "../support/accepted.ts"
 import { contents } from "../support/contents.ts"
 import { gzipMember } from "../support/gzip-member.ts"
-import { bytes, MANIFEST, packFiles } from "../support/pack.ts"
+import { bytes, MANIFEST, MANIFEST_2, packFiles } from "../support/pack.ts"
 import { reasons } from "../support/problems.ts"
 import { type Entry, packOf, tarOf } from "../support/tar.ts"
 
 const MAX_PACK = 10 * 1024 * 1024
 const MAX_PROMPT = 256 * 1024
-const FORMAT_2 =
-  "pack.yaml:1 format 2 is not supported by this version of orbitpack, which reads format 1"
+const FORMAT_3 =
+  "pack.yaml:1 format 3 is not supported by this version of orbitpack, which reads formats 1 and 2"
 
 /** The files of a valid pack whose tar archive has exactly this size, which must be close to 10 MiB. */
 function filesOfTarSize(size: number): Map<string, Uint8Array> {
@@ -117,11 +117,11 @@ describe("encodePack", () => {
 
   it("gives an unknown format as the only reason", () => {
     const files = packFiles({
-      "pack.yaml": "format: 2\nname: Marketing\nworkflows: []\n",
+      "pack.yaml": "format: 3\nname: Marketing\nworkflows: []\n",
       "agents/Seo/prompt.md": "",
       "workflows/launch.yaml": "steps: []\n",
     })
-    expect(reasons(encodePack(files))).toEqual([FORMAT_2])
+    expect(reasons(encodePack(files))).toEqual([FORMAT_3])
   })
 
   it("accepts an archive of exactly 10 MiB and refuses one byte of content more", () => {
@@ -149,6 +149,21 @@ describe("decodePack", () => {
     })
     expect(pack.agents).toEqual([{ slug: "ads", prompt }])
     expect(contents(pack.files)).toEqual(contents(files))
+  })
+
+  it("returns what the agents of format 2 ask for", () => {
+    const files = packFiles({ "pack.yaml": MANIFEST_2 })
+    const pack = accepted(decodePack(accepted(encodePack(files))))
+    expect(pack.manifest.format).toBe(2)
+    expect(pack.agents).toEqual([
+      {
+        slug: "ads",
+        prompt: "You write ads.\n",
+        model: "example/large-1",
+        capabilities: { files: "write", shell: true },
+        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+      },
+    ])
   })
 
   it("reads a file that another tool compressed, at any level", () => {
@@ -186,13 +201,13 @@ describe("decodePack", () => {
 describe("decodePack, with a format that it does not know", () => {
   const manifest: Entry = {
     path: "pack.yaml",
-    content: bytes("format: 2\nworkflows: [Launch]\n"),
+    content: bytes("format: 3\nworkflows: [Launch]\n"),
   }
   const entries: Entry[] = [
     manifest,
     { path: "workflows/Launch.yaml", content: bytes("steps: []\n") },
   ]
-  const of64KiB = bytes("format: 2\n".padEnd(64 * 1024, "#"))
+  const of64KiB = bytes("format: 3\n".padEnd(64 * 1024, "#"))
   const tar = tarOf(entries)
   const file = gzipMember(tar)
   const large = tarOf([
@@ -255,11 +270,11 @@ describe("decodePack, with a format that it does not know", () => {
       gzipMember(tarOf([{ path: "pack.yaml", content: of64KiB }]), { crc: 1 }),
     ],
   ])("gives it as the only reason, with %s", (_, hostile) => {
-    expect(reasons(decodePack(hostile))).toEqual([FORMAT_2])
+    expect(reasons(decodePack(hostile))).toEqual([FORMAT_3])
   })
 
   it("reads the format only from the manifest", () => {
-    const other = { path: "a.yaml", content: bytes("format: 2\n") }
+    const other = { path: "a.yaml", content: bytes("format: 3\n") }
     const format1 = { path: "pack.yaml", content: bytes(MANIFEST) }
     expect(reasons(decodePack(packOf([other, format1])))).toEqual([
       'pack.yaml:5 agent "ads" is in the list, but there is no agents/ads',
