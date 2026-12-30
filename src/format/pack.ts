@@ -1,6 +1,6 @@
 import type { Pack } from "./content.ts"
 import { readPack } from "./files.ts"
-import { gunzip, gunzipStart, gzip } from "./gzip.ts"
+import { gunzipStart, gzip } from "./gzip.ts"
 import { MAX_MANIFEST_BYTES, MAX_PACK_BYTES, TOO_LARGE } from "./limits.ts"
 import { readManifest } from "./manifest.ts"
 import { MANIFEST_PATH } from "./paths.ts"
@@ -33,19 +33,21 @@ function declaresUnknownFormat(
   return unknownFormat ? problems : undefined
 }
 
-/** Reads and validates the bytes of a `.pack` file. */
-export function decodePack(file: Uint8Array): Result<Pack> {
+/** What refuses the bytes of a `.pack` file before anyone decompresses them all. */
+export function refusedFile(file: Uint8Array): Result<never> | undefined {
   const unknown = declaresUnknownFormat(file)
   if (unknown) return invalid(...unknown)
-  if (file.byteLength > MAX_PACK_BYTES) {
-    return invalid({ code: "too-large", message: TOO_LARGE })
-  }
-  const tar = gunzip(file, MAX_PACK_BYTES)
-  if (!tar.ok) return tar
-  const files = readTar(tar.value)
+  return file.byteLength > MAX_PACK_BYTES
+    ? invalid({ code: "too-large", message: TOO_LARGE })
+    : undefined
+}
+
+/** Reads and validates the tar archive that a `.pack` file has inside. */
+export function readArchive(tar: Uint8Array): Result<Pack> {
+  const files = readTar(tar)
   if (!files.ok) return files
   const pack = readPack(files.value)
-  if (pack.ok && !isOnlyEncoding(tar.value, files.value, MANIFEST_PATH)) {
+  if (pack.ok && !isOnlyEncoding(tar, files.value, MANIFEST_PATH)) {
     return invalid({ code: "bad-tar", message: WRONG_ENCODING })
   }
   return pack

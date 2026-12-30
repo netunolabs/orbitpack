@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { decodePack, encodePack } from "../../src/format/pack.ts"
+import { decodePack } from "../../src/format/decode-pack.ts"
+import { encodePack } from "../../src/format/pack.ts"
 import { bomb, gzipMember } from "../support/gzip-member.ts"
 import { bytes, packFiles } from "../support/pack.ts"
 import { reasons } from "../support/problems.ts"

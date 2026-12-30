@@ -43,7 +43,7 @@ function storedBlocks(content: Uint8Array, count: number): Uint8Array {
 }
 
 describe("the package", () => {
-  it("exports the six functions and nothing else", () => {
+  it("exports the seven functions and nothing else", () => {
     expect(Object.keys(orbitpack).sort()).toEqual([
       "decodePack",
       "encodePack",
@@ -51,6 +51,7 @@ describe("the package", () => {
       "openPack",
       "readAgent",
       "readPack",
+      "readPackFile",
     ])
   })
 })
