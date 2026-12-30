@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process"
 import { gunzipSync } from "node:zlib"
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { decodePack, encodePack } from "../../src/format/pack.ts"
+import { decodePack } from "../../src/format/decode-pack.ts"
+import { encodePack } from "../../src/format/pack.ts"
+import { readPackFile } from "../../src/format/read-pack-file.ts"
 import { accepted } from "../support/accepted.ts"
 import { contents } from "../support/contents.ts"
 import { gzipMember } from "../support/gzip-member.ts"
@@ -58,6 +60,14 @@ const packs = fc
     }
     return files
   })
+
+/** decodePack() returns Buffers, and readPackFile() plain arrays: only the bytes are the same. */
+function hexOf(files: Iterable<[string, Uint8Array]>) {
+  return [...files].map(([path, content]) => [
+    path,
+    Buffer.from(content).toString("hex"),
+  ])
+}
 
 type Edit = { at: number; removed: number; inserted: Uint8Array }
 
@@ -175,6 +185,37 @@ describe("decodePack", () => {
       }),
       { numRuns: 1000 },
     )
+  })
+})
+
+describe("readPackFile", () => {
+  it("decides as decodePack() does, for a pack with one byte changed", async () => {
+    await fc.assert(
+      fc.asyncProperty(packs, edits, async (files, edit) => {
+        const file = accepted(encodePack(files))
+        for (const one of [file, edited(file, edit)]) {
+          const read = await readPackFile(one)
+          const decoded = decodePack(one)
+          expect(read.ok).toBe(decoded.ok)
+          if (read.ok && decoded.ok) {
+            expect(read.value.agents).toEqual(decoded.value.agents)
+            expect(read.value.manifest).toEqual(decoded.value.manifest)
+            expect(hexOf(read.value.files)).toEqual(hexOf(decoded.value.files))
+          }
+        }
+      }),
+      { numRuns: 500 },
+    )
+  })
+
+  it("refuses a file over the limit and a format that it does not know", async () => {
+    const large = new Uint8Array(10 * 1024 * 1024 + 1)
+    expect(await readPackFile(large)).toEqual(decodePack(large))
+    const manifest = bytes("format: 99\nother: rules\n")
+    const newer = packOf([{ path: "pack.yaml", content: manifest }])
+    const read = await readPackFile(newer)
+    expect(read.ok).toBe(false)
+    expect(read).toEqual(decodePack(newer))
   })
 })
 

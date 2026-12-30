@@ -274,10 +274,10 @@ if (agent.ok) console.log(agent.value.name, agent.value.defaultModel, agent.valu
 
 Every format gives the same `Agent` type, in camelCase: `slug`, `prompt`, and the optional `name`, `defaultModel`, `capabilities` (`files`, `shell`) and `limits` (`steps`, `turnMs`, `commandMs`). `model` of format 2 is `defaultModel`, `maxSteps` is `steps`, and `commandDeadlineMs` is `commandMs`. An agent of format 1 or 2 has no name. In formats 1 and 2, the folder of an agent does not say what the agent asks for, because that is in `pack.yaml`: read the pack with `openPack` and take the agent from `agents`. A field that the files do not have is not in the agent either: orbitpack fills in no default.
 
-`orbitpack/core` has the readers that need no disk and no Node, for a browser or a worker. They take the files as a `Map` or an object, from path to bytes:
+`orbitpack/core` has what needs no disk and no Node, for a browser or a worker. It reads the files of an agent or of a pack from a `Map` or an object, from path to bytes, and it reads and writes `.pack` files:
 
 ```ts
-import { readAgent, readPack } from "orbitpack/core"
+import { readAgent, readPackFile } from "orbitpack/core"
 
 const encoder = new TextEncoder()
 const agent = readAgent("translator", {
@@ -285,12 +285,18 @@ const agent = readAgent("translator", {
   "prompt.md": encoder.encode("You translate text between English and Spanish.\n"),
 })
 if (agent.ok) console.log(agent.value.name)
+
+const response = await fetch("https://example.com/marketing.pack")
+const pack = await readPackFile(await response.bytes())
+if (pack.ok) console.log(pack.value.agents.map(({ slug }) => slug))
 ```
 
 | Function of `orbitpack/core` | What it does |
 | --- | --- |
 | `readPack(files: FileMap): Result<Pack>` | Validates the files of a pack, with `pack.yaml` and `agents/` at the root |
 | `readAgent(slug: string, files: FileMap, options?: { format?: 1 \| 2 \| 3 }): Result<Agent>` | Validates the files of one agent folder, such as `prompt.md`, in format 3 unless you choose another |
+| `readPackFile(file: Uint8Array): Promise<Result<Pack>>` | Reads and validates the bytes of a `.pack` file. It accepts the same files as `decodePack` |
+| `encodePack(files: Files): Result<Uint8Array<ArrayBuffer>>` | The same as in `orbitpack` |
 
 A `Result` is `{ ok: true, value }` or `{ ok: false, problems }`. The `message` of a problem is safe to print. The `path` comes from the pack as it is, so escape it before you print it. The `code` says what kind of problem it is, and does not change between versions: see [Problem codes](#problem-codes).
 

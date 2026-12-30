@@ -29,30 +29,33 @@ function reached(start: string): Set<string> {
 describe("orbitpack/core", () => {
   const modules = [...reached(join(SRC, "core.ts"))]
 
-  it("reaches no module of Node, and no package but yaml", () => {
+  it("reaches no module of Node, and no package but fflate and yaml", () => {
     const outside = modules.filter((name) => !name.endsWith(".ts"))
-    expect(outside).toEqual(["yaml"])
+    expect(outside.sort()).toEqual(["fflate", "yaml"])
     const node = new Set(builtinModules)
     expect(
       modules.filter((name) => name.startsWith("node:") || node.has(name)),
     ).toEqual([])
   })
 
-  it("stays out of the code that reads the disk and .pack files", () => {
+  it("stays out of the code that reads the disk", () => {
     expect(modules.filter((name) => /^(?:disk|cli)\//.test(name))).toEqual([])
-    expect(modules).not.toContain("format/gzip.ts")
-    expect(modules).not.toContain("format/pack.ts")
+    expect(modules).not.toContain("format/gunzip.ts")
   })
 
   it("finds the imports that it looks for", () => {
     const index = reached(join(SRC, "index.ts"))
     expect(index).toContain("node:zlib")
-    expect(index).toContain("fflate")
+    expect(index).toContain("node:fs/promises")
   })
 
-  it("exports the two readers, which the full package also has", () => {
-    expect(Object.keys(core).sort()).toEqual(["readAgent", "readPack"])
-    expect(orbitpack.readPack).toBe(core.readPack)
-    expect(orbitpack.readAgent).toBe(core.readAgent)
+  it("exports what the full package also has", () => {
+    expect(Object.keys(core).sort()).toEqual([
+      "encodePack",
+      "readAgent",
+      "readPack",
+      "readPackFile",
+    ])
+    expect(orbitpack).toMatchObject(core)
   })
 })

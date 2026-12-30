@@ -27,10 +27,13 @@ module.exports = {
     {
       name: "core-runs-in-a-browser",
       comment:
-        "orbitpack/core reads files from a map in any JavaScript runtime: it reaches only src/ and yaml, never a Node module.",
+        "orbitpack/core reads files from a map in any JavaScript runtime: it reaches only src/, yaml and fflate, never a Node module.",
       severity: "error",
       from: { path: "^src/core\\.ts$" },
-      to: { pathNot: "^src/|(^|/)node_modules/yaml/", reachable: true },
+      to: {
+        pathNot: "^src/|(^|/)node_modules/(yaml|fflate)/",
+        reachable: true,
+      },
     },
     {
       name: "format-is-the-bottom",

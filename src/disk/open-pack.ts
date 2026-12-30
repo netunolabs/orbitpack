@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises"
 import type { Pack } from "../format/content.ts"
+import { decodePack } from "../format/decode-pack.ts"
 import { MAX_PACK_BYTES } from "../format/limits.ts"
-import { decodePack } from "../format/pack.ts"
 import { invalid, type Result } from "../format/problem.ts"
 import { readBytes } from "./read-bytes.ts"
 import { readPackFolder, SPECIAL_FILE } from "./read-folder.ts"

@@ -4,8 +4,8 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { readPackFolder, whyRefused } from "../../src/disk/read-folder.ts"
 import { readAgentFile } from "../../src/format/agent-file.ts"
+import { decodePack } from "../../src/format/decode-pack.ts"
 import { readPack } from "../../src/format/files.ts"
-import { decodePack } from "../../src/format/pack.ts"
 import {
   PROBLEM_CODES,
   type Problem,
