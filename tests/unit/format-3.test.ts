@@ -9,6 +9,7 @@ import { encodePack } from "../../src/format/pack.ts"
 import { accepted } from "../support/accepted.ts"
 import { contents } from "../support/contents.ts"
 import { folderOf, makeHuge, NO_LINKS, WINDOWS } from "../support/disk.ts"
+import { BLANK_TEXTS } from "../support/manifest-cases.ts"
 import {
   AGENT_YAML,
   AGENT_YAML_FIELDS,
@@ -146,6 +147,75 @@ describe("a pack of format 3", () => {
       ])
     },
   )
+
+  it.each(BLANK_TEXTS)(
+    "refuses a prompt with only %s, which formats 1 and 2 accept",
+    async (_, text) => {
+      expect(await everywhere(packFiles3({ [PROMPT]: text }))).toEqual([
+        /^ *$/.test(text)
+          ? `${PROMPT} is empty`
+          : `${PROMPT} has only spaces or characters that do not show`,
+      ])
+      for (const manifest of [MANIFEST, MANIFEST_2]) {
+        const older = { "pack.yaml": manifest, [PROMPT]: `${text}\u200b` }
+        expect(await everywhere(packFiles(older))).toEqual([])
+      }
+    },
+  )
+
+  it("accepts a prompt with a hidden character beside a visible one", async () => {
+    const files = packFiles3({ [PROMPT]: "\u200b\u3164.\u{e0041}" })
+    expect(await everywhere(files)).toEqual([])
+  })
+
+  describe("all the agent.yaml together", () => {
+    const slugs = Array.from({ length: 9 }, (_, index) => `a${index}`)
+    const list = `agents:\n${slugs.map((slug) => `  - ${slug}\n`).join("")}`
+    /** A pack with agent.yaml files of these sizes. */
+    const packOfSizes = (sizes: readonly number[]) => {
+      const files = packFiles({
+        "pack.yaml": MANIFEST_3.replace(/agents:.*/s, list),
+        [PROMPT]: undefined,
+      })
+      sizes.forEach((size, index) => {
+        const folder = `agents/${slugs[index]}`
+        const yaml = "name: Ad writer\n#".padEnd(size, "a")
+        files.set(`${folder}/agent.yaml`, bytes(yaml))
+        files.set(`${folder}/prompt.md`, bytes("x"))
+      })
+      return files
+    }
+    const EIGHT = Array.from({ length: 8 }, () => 16 * 1024 - 5)
+    const TOO_MUCH =
+      "agents has more than 128 KiB of agent.yaml files: shorten them, or split the pack"
+
+    it("can have exactly 128 KiB", async () => {
+      expect(await everywhere(packOfSizes([...EIGHT, 40]))).toEqual([])
+    })
+
+    it("cannot have one byte more", async () => {
+      expect(await everywhere(packOfSizes([...EIGHT, 41]))).toEqual([TOO_MUCH])
+    })
+
+    it("are not read when there is too much, and the rest is checked", async () => {
+      const files = packOfSizes([...EIGHT, 41])
+      files.set("agents/a0/agent.yaml", bytes("#".repeat(16 * 1024)))
+      files.set("agents/a1/prompt.md", bytes(""))
+      files.delete("agents/a2/prompt.md")
+      expect(await everywhere(files)).toEqual([
+        TOO_MUCH,
+        "agents/a1/prompt.md is empty",
+        "agents/a2/prompt.md is missing",
+      ])
+    })
+
+    it("do not count one that is already over its own limit", async () => {
+      const files = packOfSizes([200 * 1024, ...EIGHT.slice(0, 7), 40])
+      expect(await everywhere(files)).toEqual([
+        "agents/a0/agent.yaml is larger than 16 KiB",
+      ])
+    })
+  })
 
   it("neither needs nor refuses agent.yaml when the manifest cannot be read", async () => {
     const broken = { "pack.yaml": "format: [3\n" }

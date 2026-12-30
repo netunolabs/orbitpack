@@ -9,13 +9,18 @@ import { invalid, type Result, valid } from "./problem.ts"
 
 // A browser decompresses a whole chunk before it stops, and 1 byte can become 1,000.
 const CHUNK_BYTES = 16 * 1024
+/** The 2 bytes of an empty deflate block, and another one. */
+const ONE_BYTE_TOO_MANY = Uint8Array.of(3, 0, 0)
 
 const DAMAGED = invalid({
   code: "bad-gzip",
   message: "has damaged gzip data, or data after the end of it",
 })
 
-function inChunks(bytes: Uint8Array): ReadableStream<Uint8Array> {
+function inChunks(
+  bytes: Uint8Array,
+  chunkBytes: number,
+): ReadableStream<Uint8Array> {
   let at = 0
   return new ReadableStream({
     pull(controller) {
@@ -23,8 +28,8 @@ function inChunks(bytes: Uint8Array): ReadableStream<Uint8Array> {
         controller.close()
         return
       }
-      controller.enqueue(bytes.slice(at, at + CHUNK_BYTES))
-      at += CHUNK_BYTES
+      controller.enqueue(bytes.slice(at, at + chunkBytes))
+      at += chunkBytes
     },
   })
 }
@@ -32,8 +37,9 @@ function inChunks(bytes: Uint8Array): ReadableStream<Uint8Array> {
 async function inflate(
   deflated: Uint8Array,
   limit: number,
+  chunkBytes: number = CHUNK_BYTES,
 ): Promise<Result<Uint8Array>> {
-  const reader = inChunks(deflated)
+  const reader = inChunks(deflated, chunkBytes)
     .pipeThrough<Uint8Array>(new DecompressionStream("deflate-raw"))
     .getReader()
   const chunks: Uint8Array[] = []
@@ -61,6 +67,13 @@ async function inflate(
   return valid(bytes)
 }
 
+/** Some runtimes ignore what follows the data, in the same chunk or in the next one, and the standard refuses it. */
+async function ignoresExtraBytes(): Promise<boolean> {
+  const inTheSameChunk = await inflate(ONE_BYTE_TOO_MANY, 0)
+  const inTheNextChunk = await inflate(ONE_BYTE_TOO_MANY, 0, 2)
+  return inTheSameChunk.ok || inTheNextChunk.ok
+}
+
 /** What gunzip() accepts, without Node: one gzip member with a plain header and nothing after it. */
 export async function gunzipStream(
   file: Uint8Array,
@@ -83,7 +96,8 @@ export async function gunzipStream(
   ) {
     return DAMAGED
   }
-  // Some runtimes ignore what follows the data. Without its last byte, only data with an extra one still ends.
+  if (!(await ignoresExtraBytes())) return inflated
+  // Without its last byte, only data with an extra one still ends.
   const shorter = await inflate(deflated.subarray(0, -1), limit)
   return shorter.ok ? DAMAGED : inflated
 }

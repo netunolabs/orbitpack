@@ -62,7 +62,7 @@ agents:
 - The slugs in `agents` and the folders in `agents/` MUST match, in both directions.
 - An unknown field, at any level, makes the pack invalid.
 - The `version` matches the [regular expression that SemVer suggests](https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string), in full. There is no `v` in front.
-- After YAML escapes are read, the `description` has no control characters (so no line break), no U+2028 or U+2029, no surrogates, and no characters that reorder text (U+202A to U+202E, U+2066 to U+2069).
+- After YAML escapes are read, the `description` has no control characters (so no line break), no U+2028 or U+2029, no surrogates, and no characters that reorder text (U+202A to U+202E, U+2066 to U+2069). In format 3, it also has at least one [visible character](#visible-text-format-3).
 
 A pack is identified by `name` and `version`, compared character by character. The name of the folder or of the `.pack` file means nothing.
 
@@ -155,7 +155,7 @@ The slug, which is the name of its folder in `agents/`, identifies the agent ins
 
 ### `prompt.md`
 
-The whole file is the prompt, up to 256 KiB, with at least one character other than space, tab, line feed and carriage return. There is no front matter: text between `---` lines at the top is part of the prompt.
+The whole file is the prompt, up to 256 KiB, with at least one character other than space, tab, line feed and carriage return. In format 3, it has at least one [visible character](#visible-text-format-3). There is no front matter: text between `---` lines at the top is part of the prompt.
 
 ### `agent.yaml` (format 3)
 
@@ -177,7 +177,7 @@ limits:
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `name` | yes | The name of the job, for people: one line of text, 1 to 80 characters, with the same rules as the `description` of the manifest |
+| `name` | yes | The name of the job, for people: one line of text, 1 to 80 characters, with the same rules as the `description` of the manifest, and [only with characters that show](#visible-text-format-3) |
 | `default_model` | no | The id of the model that the agent uses when the host picks no other one for a turn. The same rules as `model` in format 2 |
 | `capabilities` | no | A mapping with what the agent asks to do besides talking |
 | `limits` | no | A mapping with when to stop the agent |
@@ -196,6 +196,7 @@ Every field of `capabilities` and `limits` is optional, and so an empty mapping,
 - An unknown field, at any level, makes the pack invalid. So the name of a person, an address, a picture, an access or the engine that runs the agent has no place in `agent.yaml`.
 - The fields are **requests, not permissions**, as in format 2.
 - `agent.yaml` follows the rules of [the YAML of the manifest](#the-yaml-of-the-manifest) for format 3, with a limit of 16 KiB instead of 64 KiB.
+- All the `agent.yaml` files of a pack together have at most 128 KiB. YAML is slow to read, and this limit is what keeps a small `.pack` file from taking a reader many seconds.
 
 In formats 1 and 2, an `agent.yaml` makes the pack invalid, as any other file does.
 
@@ -206,6 +207,34 @@ A tool MAY read the folder of one agent, such as `marketing/agents/ads`, without
 ## Text
 
 `pack.yaml`, `agent.yaml` and `prompt.md` are valid UTF-8, without a byte order mark. The only control characters (U+0000 to U+001F and U+007F to U+009F) they contain are tab, line feed and carriage return. A tool MUST NOT change the bytes: it does not convert line endings or normalize Unicode. A character is a Unicode code point.
+
+### Visible text (format 3)
+
+A person reads the name of an agent to choose it, so in format 3 the text that a person sees cannot be blank, and a name cannot hide a character. Formats 1 and 2 do not have these rules.
+
+The lists are of code points, and not of Unicode properties, so that they do not change with the version of Unicode:
+
+- **White space**: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000.
+- **Hidden characters**: U+00AD, U+034F, U+061C, U+115F, U+1160, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+2800, U+3164, U+FE00 to U+FE0F, U+FEFF, U+FFA0, U+FFF0 to U+FFFC, U+13430 to U+13442, U+16FE4, U+1BCA0 to U+1BCA3, U+1D159, U+1D173 to U+1D17A, U+E0000 to U+E0FFF, and the 66 noncharacters: U+FDD0 to U+FDEF and the last two code points of each plane, such as U+FFFE and U+FFFF.
+- **Visible characters**: all the others.
+
+The `name` of an agent, the `description` of the pack and each `prompt.md` MUST have at least one visible character.
+
+The `name` of an agent also MUST NOT start or end with white space, and MUST NOT have a hidden character, except in these places, where a script or an emoji needs it:
+
+| Hidden character | Where a name can have it |
+| --- | --- |
+| U+200C and U+200D | Directly after a character from U+0600 to U+0DFF or from U+1780 to U+18AF, as Persian, Hindi and Bengali write them |
+| U+200D | Between two symbols, as in U+1F469 U+200D U+1F680, an astronaut. The first symbol can have a U+FE0F after it |
+| U+FE0E and U+FE0F | Directly after a symbol, as in U+2764 U+FE0F, a red heart |
+| U+FE0F | Between a digit from `0` to `9`, `#` or `*` and U+20E3, as in U+0031 U+FE0F U+20E3, a key with the number 1 |
+| U+FE00 to U+FE02 and U+E0100 to U+E01EF | Directly after a Han character: one from U+3400 to U+4DBF, U+4E00 to U+9FFF, U+F900 to U+FAFF or U+20000 to U+3FFFD |
+| U+200B | Directly after a character from U+0E00 to U+0EFF, U+1000 to U+109F or U+1780 to U+17FF. Thai, Lao, Burmese and Khmer have no spaces between words, and some keyboards write it there |
+| U+180B to U+180F | Directly after a character from U+1820 to U+18AA, which are Mongolian letters |
+
+A **symbol** is U+00A9, U+00AE, U+203C, U+2049, U+3030, U+303D, U+3297, U+3299, or a character from U+2100 to U+2BFF or from U+1F000 to U+1FFFD.
+
+*Directly after* is about the text as it is written: of two U+200D in a row, the second one is never valid. The flags of England, Scotland and Wales are the emoji that a name cannot have, because they are written with hidden characters that can also spell a whole sentence.
 
 ## The folder form
 
@@ -240,7 +269,7 @@ The tar archive has exactly one valid encoding for a given set of files, and a r
 
 So there are no entries for folders, no links and no extended headers. Nothing is ignored inside a `.pack` file: a hidden file makes the pack invalid.
 
-A reader MUST check the whole file before it uses any part of it other than `format`, and MUST stop decompressing at the size limit.
+A reader MUST check the whole file before it uses any part of it other than `format`, and MUST stop decompressing at the size limit. It MAY stop at the first thing that breaks a rule, because that is enough to refuse the pack.
 
 A writer SHOULD set the time in the gzip header to `0` and the operating system to `255`, and SHOULD write the same bytes for the same files on any machine. Two writers may still compress differently. Two packs hold the same files exactly when their tar archives are equal.
 
@@ -252,7 +281,7 @@ A writer SHOULD set the time in the gzip header to `0` and the operating system 
 | --- | --- |
 | 1 | The first one |
 | 2 | An agent can have [fields](#an-agent-with-fields-format-2): `model`, `capabilities` and `limits`. A string with a colon or a question mark needs quotes between braces or brackets, and a slash is written without a backslash before it. Everything else is as in format 1 |
-| 3 | The fields of an agent move to [`agents/<slug>/agent.yaml`](#agentyaml-format-3), which every agent has, and the list in `pack.yaml` has only slugs again. An agent has a `name`, `model` is now `default_model`, and the limits are `steps`, `turn_ms`, which is new, and `command_ms`. The YAML rules are those of format 2 |
+| 3 | The fields of an agent move to [`agents/<slug>/agent.yaml`](#agentyaml-format-3), which every agent has, and the list in `pack.yaml` has only slugs again. An agent has a `name`, `model` is now `default_model`, and the limits are `steps`, `turn_ms`, which is new, and `command_ms`. All the `agent.yaml` together have at most 128 KiB. The text that a person sees cannot be [blank](#visible-text-format-3). The YAML rules are those of format 2 |
 
 Every version keeps this: `pack.yaml` follows the rules in [Text](#text) and is a YAML mapping of at most 64 KiB, with `format` as an integer in decimal digits. In a `.pack` file it is the first entry of a tar archive compressed with gzip. A reader looks at `format` before any other rule. When it does not know that version, it MUST refuse the pack and give that as the only reason.
 
@@ -260,4 +289,4 @@ A pack is checked against the rules of the `format` it declares, even by a reade
 
 ## What valid does not mean
 
-A valid pack is well formed, not safe. A prompt says whatever its author wrote, and can contain characters that editors do not show. An agent of format 2 or 3 can ask for a shell, which runs any command, so a person should see what a pack asks for before it runs. Nothing in a pack proves who made it, and two different packs can carry the same `name` and `version`.
+A valid pack is well formed, not safe. A prompt and a description say whatever their author wrote, and can contain characters that editors do not show. An agent of format 2 or 3 can ask for a shell, which runs any command, so a person should see what a pack asks for before it runs. Nothing in a pack proves who made it, and two different packs can carry the same `name` and `version`.

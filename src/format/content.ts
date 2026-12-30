@@ -3,6 +3,8 @@ import type { ListedAgent } from "./agents.ts"
 import { SLUG } from "./fields.ts"
 import {
   type Format,
+  MAX_AGENT_FILE_BYTES,
+  MAX_AGENT_FILES_BYTES,
   MAX_PACK_BYTES,
   MAX_PROMPT_BYTES,
   TOO_LARGE,
@@ -10,15 +12,24 @@ import {
 import type { Manifest, ManifestReading } from "./manifest.ts"
 import {
   AGENT_FILE,
+  AGENTS_FOLDER,
   agentFileNames,
   agentFolderPath,
   MANIFEST_PATH,
   PROMPT_FILE,
 } from "./paths.ts"
-import { invalid, type Problem, type Result, valid } from "./problem.ts"
+import {
+  invalid,
+  isFull,
+  MAX_PROBLEMS,
+  type Problem,
+  type Result,
+  valid,
+} from "./problem.ts"
 import type { AgentSettings } from "./settings.ts"
 import { byArchiveOrder, type Files, tarSize } from "./tar.ts"
 import { decodeText, quote } from "./text.ts"
+import { isVisible } from "./visible.ts"
 
 const BLANK = /^[ \t\r\n]*$/
 
@@ -46,6 +57,8 @@ export type Content = {
   readonly problems: readonly Problem[]
 }
 
+type PartReader<T> = (path: string, bytes: Uint8Array) => Result<T>
+
 /** One agent folder: where its files are, and what was already said about them. */
 type Folder = {
   readonly slug: string
@@ -53,11 +66,24 @@ type Folder = {
   readonly prefix: string
   readonly files: Files
   readonly format: Format | undefined
+  readonly readAgentFile: PartReader<AgentFile>
   readonly refused: ReadonlySet<string | undefined>
   readonly problems: Problem[]
 }
 
-function readPrompt(path: string, bytes: Uint8Array): Result<string> {
+function whyEmpty(text: string, format: Format | undefined) {
+  if (BLANK.test(text)) return "is empty"
+  // Formats 1 and 2 accept any other character, also one that does not show.
+  return format === 3 && !isVisible(text)
+    ? "has only spaces or characters that do not show"
+    : undefined
+}
+
+function readPrompt(
+  format: Format | undefined,
+  path: string,
+  bytes: Uint8Array,
+): Result<string> {
   if (bytes.byteLength > MAX_PROMPT_BYTES) {
     return invalid({
       code: "too-large",
@@ -66,10 +92,8 @@ function readPrompt(path: string, bytes: Uint8Array): Result<string> {
     })
   }
   const text = decodeText(path, bytes)
-  if (text.ok && BLANK.test(text.value)) {
-    return invalid({ code: "empty-prompt", path, message: "is empty" })
-  }
-  return text
+  const message = text.ok ? whyEmpty(text.value, format) : undefined
+  return message ? invalid({ code: "empty-prompt", path, message }) : text
 }
 
 /** The bytes at `path`, or undefined after the problem joins the others. */
@@ -85,7 +109,7 @@ function required(folder: Folder, name: string): Uint8Array | undefined {
 function readPart<T>(
   folder: Folder,
   name: string,
-  read: (path: string, bytes: Uint8Array) => Result<T>,
+  read: PartReader<T>,
 ): T | undefined {
   const bytes = required(folder, name)
   if (!bytes) return undefined
@@ -100,10 +124,12 @@ function agentOf(
   folder: Folder,
   listed: AgentSettings | undefined,
 ): Agent | undefined {
-  const prompt = readPart(folder, PROMPT_FILE, readPrompt)
+  const prompt = readPart(folder, PROMPT_FILE, (path, bytes) =>
+    readPrompt(folder.format, path, bytes),
+  )
   const hasFile = folder.format === 3
   const file: AgentFile | undefined = hasFile
-    ? readPart(folder, AGENT_FILE, readAgentFile)
+    ? readPart(folder, AGENT_FILE, folder.readAgentFile)
     : undefined
   if (prompt === undefined || (hasFile && !file)) return undefined
   const { name, ...settings } = file ?? { name: undefined, ...listed }
@@ -149,27 +175,62 @@ function refusedPaths(problems: readonly Problem[]): Set<string | undefined> {
   return new Set(problems.map(({ path }) => path))
 }
 
-/** Applies every rule of the format, and reports everything that is wrong at once. */
+/** The problems in the order of the pack, up to the limit, and then one that says that there are more. */
+function refusal(problems: Problem[]): Result<never> {
+  problems.sort(byPlace)
+  if (!isFull(problems)) return { ok: false, problems }
+  const message = `has more than ${MAX_PROBLEMS} problems, and only the first ones are listed: fix them and check it again`
+  const more: Problem = { code: "too-many-problems", message }
+  return { ok: false, problems: [...problems.slice(0, MAX_PROBLEMS), more] }
+}
+
+/** Whether all the `agent.yaml` together are over their limit. One that is over its own is not counted. */
+function hasTooMuchYaml({ files, agentFolders }: Content): boolean {
+  let size = 0
+  for (const slug of agentFolders) {
+    const file = files.get(`${agentFolderPath(slug)}/${AGENT_FILE}`)
+    const bytes = file?.byteLength ?? 0
+    if (bytes <= MAX_AGENT_FILE_BYTES) size += bytes
+  }
+  return size > MAX_AGENT_FILES_BYTES
+}
+
+const TOO_MUCH_YAML: Problem = {
+  code: "too-large",
+  path: AGENTS_FOLDER,
+  message: `has more than 128 KiB of ${AGENT_FILE} files: shorten them, or split the pack`,
+}
+
+/** Applies every rule of the format, and reports everything that is wrong at once, up to the limit. */
 export function checkContent(
   { format, manifest, agents: listed, problems: wrong }: ManifestReading,
-  { files, agentFolders, problems: refused }: Content,
+  content: Content,
 ): Result<Pack> {
+  const { files, agentFolders, problems: refused } = content
   const problems = [...wrong, ...refused, ...checkFolders(agentFolders, listed)]
+  const tooMuchYaml = format === 3 && hasTooMuchYaml(content)
+  if (tooMuchYaml) problems.push(TOO_MUCH_YAML)
+  const readFile = tooMuchYaml ? () => invalid() : readAgentFile
   const known = refusedPaths(refused)
   const agents: Agent[] = []
   for (const slug of [...agentFolders].sort()) {
-    const prefix = `${agentFolderPath(slug)}/`
-    const folder = { slug, prefix, files, format, refused: known, problems }
+    if (isFull(problems)) break
+    const folder: Folder = {
+      slug,
+      prefix: `${agentFolderPath(slug)}/`,
+      files,
+      format,
+      readAgentFile: readFile,
+      refused: known,
+      problems,
+    }
     const agent = agentOf(folder, listed?.get(slug)?.settings)
     if (agent) agents.push(agent)
   }
   if (tarSize(files) > MAX_PACK_BYTES) {
     problems.push({ code: "too-large", message: TOO_LARGE })
   }
-  if (problems.length > 0 || !manifest) {
-    // As arguments of invalid(), the problems of a huge folder would overflow the stack.
-    return { ok: false, problems: problems.sort(byPlace) }
-  }
+  if (problems.length > 0 || !manifest) return refusal(problems)
   return valid({ manifest, agents, files })
 }
 
@@ -191,10 +252,15 @@ export function checkAgent(
     }
   }
   const known = refusedPaths(refused)
-  const folder = { slug, prefix: "", files, format, refused: known, problems }
-  const agent = agentOf(folder, undefined)
-  if (problems.length > 0 || !agent) {
-    return { ok: false, problems: problems.sort(byPlace) }
+  const folder: Folder = {
+    slug,
+    prefix: "",
+    files,
+    format,
+    readAgentFile,
+    refused: known,
+    problems,
   }
-  return valid(agent)
+  const agent = agentOf(folder, undefined)
+  return problems.length > 0 || !agent ? refusal(problems) : valid(agent)
 }

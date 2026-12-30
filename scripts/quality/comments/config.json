@@ -6,7 +6,8 @@
     "*/node_modules/*",
     "dist/*",
     "*/dist/*",
-    "coverage/*"
+    "coverage/*",
+    "examples/invalid/agent-yaml-total-too-large/*"
   ],
   "long_docstrings": [],
   "density": {

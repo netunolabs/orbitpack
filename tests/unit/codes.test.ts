@@ -92,6 +92,7 @@ const CASES: Readonly<Record<ProblemCode, () => readonly Problem[]>> = {
   "symbolic-link": () => refused("prompt.md", "link"),
   "too-deep": () => agentFile("[".repeat(15_000)),
   "too-large": () => prompt("a".repeat(256 * 1024 + 1)),
+  "too-many-problems": () => manifest({ name: `ads\n${"a:\n".repeat(1001)}` }),
   "unknown-field": () => agentFile("name: a\nemail: someone@example.com\n"),
   "unknown-file": () => problemsOf(readPack(packFiles({ "notes.txt": "x" }))),
   "unlisted-agent": () =>

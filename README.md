@@ -141,7 +141,7 @@ limits:
 
 | Field | What it is |
 | --- | --- |
-| `name` | Required. The name of the job, such as `Copywriter`: one line, up to 80 characters |
+| `name` | Required. The name of the job, such as `Copywriter`: one line, up to 80 characters, with [no character that does not show](SPEC.md#visible-text-format-3) |
 | `default_model` | The id of the model to use when the tool that runs the agent has no other choice |
 | `capabilities.files` | `read` or `write`, as in format 2 |
 | `capabilities.shell` | `true` to run commands, as in format 2. It does not go with `files: read` |
@@ -191,7 +191,7 @@ $ orbitpack build newsroom --agent researcher
   newsroom-researcher.pack  0.6 KiB  sha256:231333ddafa26a2fb9809e9483a903773f8f4140ba76b884f5da9ffed3535447
 ```
 
-Both report every problem at once, with the file and the line. This is the same folder with a few mistakes:
+Both report every problem at once, with the file and the line. They show the first 50, and stop looking after 1,000. This is the same folder with a few mistakes:
 
 ```console
 $ orbitpack validate marketing
@@ -300,6 +300,8 @@ if (pack.ok) console.log(pack.value.agents.map(({ slug }) => slug))
 
 A `Result` is `{ ok: true, value }` or `{ ok: false, problems }`. The `message` of a problem is safe to print. The `path` comes from the pack as it is, so escape it before you print it. The `code` says what kind of problem it is, and does not change between versions: see [Problem codes](#problem-codes).
 
+A result has at most 1,000 problems of the pack. When there are more, one with the code `too-many-problems` comes after them, and orbitpack stops looking: fix the ones in the list, and check it again.
+
 ## Problem codes
 
 Each problem has a `code`, for a program to act on, and a `message`, for a person to read. A message can change in any version; a code is kept.
@@ -307,11 +309,11 @@ Each problem has a `code`, for a program to act on, and a `message`, for a perso
 | Code | What it means |
 | --- | --- |
 | `bad-capability` | `capabilities.files` is not `read` or `write` |
-| `bad-description` | The description is empty, too long or has a line break |
+| `bad-description` | The description is empty or blank, too long or has a line break |
 | `bad-file-name` | A file in the folder has a name that is not valid UTF-8 |
 | `bad-gzip` | The `.pack` file is not a valid gzip stream |
 | `bad-model` | The id of a model is too long or has characters that an id does not have |
-| `bad-name` | The `name` of an `agent.yaml` is empty, too long or has a line break |
+| `bad-name` | The `name` of an `agent.yaml` is empty or blank, too long, has a line break, a space at one end or a character that does not show |
 | `bad-slug` | The name of the pack or the slug of an agent is not a slug |
 | `bad-tar` | The archive inside the `.pack` file is not one that `orbitpack build` writes: an entry that is not a file, a path twice, an archive cut short |
 | `bad-version` | The version is not a full SemVer version |
@@ -319,7 +321,7 @@ Each problem has a `code`, for a program to act on, and a `message`, for a perso
 | `control-character` | A text file has a control character, such as a form feed |
 | `duplicate-agent` | The list of agents has the same slug twice |
 | `duplicate-field` | A YAML file has the same field twice |
-| `empty-prompt` | A `prompt.md` has no text |
+| `empty-prompt` | A `prompt.md` has no text, or in format 3 only characters that do not show |
 | `empty-value` | A field has no value |
 | `limit-too-high` | A limit is over its maximum |
 | `limit-too-low` | A limit is 0 |
@@ -333,7 +335,8 @@ Each problem has a `code`, for a program to act on, and a `message`, for a perso
 | `special-file` | The folder has something that is neither a file nor a folder, such as a socket |
 | `symbolic-link` | The folder has a symbolic link |
 | `too-deep` | A YAML file is nested too deep to read |
-| `too-large` | A file or the pack is over its limit of size |
+| `too-large` | A file, all the `agent.yaml` together or the pack is over its limit of size |
+| `too-many-problems` | The pack has more than 1,000 problems, and the others are not in the list. It is always the last one |
 | `unknown-field` | A YAML file has a field that its format does not have, such as a capability that does not exist |
 | `unknown-file` | A file or folder is not part of the pack format |
 | `unlisted-agent` | An agent folder is not in the list of `pack.yaml` |
@@ -371,6 +374,7 @@ A schema only knows its own file. `orbitpack validate` checks the whole pack.
 | The `.pack` file, and the tar archive inside it | 10 MiB each |
 | `pack.yaml` | 64 KiB |
 | An `agent.yaml` | 16 KiB |
+| All the `agent.yaml` of a pack together | 128 KiB |
 | A `prompt.md` | 256 KiB |
 | A slug: the name of the pack or of an agent | 64 characters |
 | The description | 280 characters |

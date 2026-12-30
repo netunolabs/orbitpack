@@ -9,6 +9,7 @@ import {
 import { SLUG } from "./fields.ts"
 import type { Format } from "./limits.ts"
 import { AGENT_FILE, AGENTS_FOLDER } from "./paths.ts"
+import { isFull } from "./problem.ts"
 import {
   type AgentSettings,
   readCapabilities,
@@ -119,6 +120,7 @@ export function readAgents(
   }
   const agents = new Map<string, ListedAgent>()
   for (const item of list.items) {
+    if (isFull(reader.problems)) break
     const { slug: slugField, settings } = itemOf(reader, format, list, item)
     const slug = slugField && readSlug(reader, slugField)
     if (!slugField || !slug) continue

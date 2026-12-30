@@ -200,6 +200,106 @@ export const NOT_DESCRIPTIONS = [
   ["U+2069", "a\u2069b", DOES_NOT_SHOW],
 ] as const
 
+const HIDDEN = (code: string) =>
+  `has the character U+${code}, which does not show here: remove it`
+const AT_AN_END = "starts or ends with a space: remove it"
+const BLANK =
+  "has only spaces or characters that do not show: write the name of the job, such as Copywriter"
+
+export const NAMES = [
+  ["one character", "a"],
+  ["80 characters", "a".repeat(80)],
+  ["80 emoji", "\u{1F600}".repeat(80)],
+  ["accents and punctuation", "Redatora de an\u00FAncios: #1 & 50% {more}"],
+  ["a composed and a decomposed accent", "\u00E9 e\u0301"],
+  ["a no-break space and an ideographic space inside", "a\u00A0b\u3000c"],
+  ["Japanese", "\u5E83\u544A\u30E9\u30A4\u30BF\u30FC"],
+  ["a variant of a Han character", "\u845B\u{E0100}\u57CE"],
+  ["a compatibility variant of a Han character", "\u6D77\uFE00"],
+  ["Korean", "\uCE74\uD53C\uB77C\uC774\uD130"],
+  ["Hebrew", "\u05E2\u05D5\u05E8\u05DA"],
+  ["Arabic with a vowel sign", "\u0645\u064F\u062F\u064A\u0631"],
+  [
+    "Persian, with ZWNJ",
+    "\u0628\u0631\u0646\u0627\u0645\u0647\u200C\u0631\u06CC\u0632",
+  ],
+  [
+    "Hindi, with ZWNJ at the end",
+    "\u0936\u094D\u0930\u0940\u092E\u093E\u0928\u094D\u200C",
+  ],
+  ["Marathi, with ZWJ", "\u0926\u0941\u0938\u0930\u094D\u200D\u092F\u093E"],
+  [
+    "Bengali, with ZWJ before the virama",
+    "\u09B0\u200D\u09CD\u09AF\u09BE\u09AE",
+  ],
+  ["Khmer, with a zero width space", "\u1780\u200B\u1781"],
+  ["Mongolian, with its vowel separator", "\u1820\u1834\u180E\u1820"],
+  ["an emoji with zero-width joiners", "\u{1F469}\u200D\u{1F4BB}"],
+  ["a family", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"],
+  ["a skin tone and a joiner", "\u{1F469}\u{1F3FD}\u200D\u{1F680}"],
+  ["a flag with a selector and a joiner", "\u{1F3F3}\uFE0F\u200D\u{1F308}"],
+  ["a heart in color", "\u2764\uFE0F"],
+  ["a heart as text", "\u2764\uFE0E"],
+  ["a sign that can be an emoji", "Acme\u2122\uFE0F"],
+  ["a keycap", "Step 1\uFE0F\u20E3"],
+  ["the flag of a country", "\u{1F1E7}\u{1F1F7}"],
+] as const
+
+export const NOT_NAMES = [
+  ["empty", "", "is empty: write the name of the job, such as Copywriter"],
+  ["81 characters", "a".repeat(81), "has more than 80 characters"],
+  ["one space", " ", BLANK],
+  ["a no-break space", "\u00A0", BLANK],
+  ["spaces of many kinds", " \u2003\u3000\u205F\u1680", BLANK],
+  ["a zero width space", "\u200B", BLANK],
+  ["a Hangul filler", "\u3164", BLANK],
+  ["a blank Braille pattern", "\u2800\u2800", BLANK],
+  ["only a joiner", "\u200D", BLANK],
+  ["only a selector", "\uFE0F", BLANK],
+  ["a line break", "\n", BLANK],
+  ["a sentence in tag characters", "\u{E0048}\u{E0069}", BLANK],
+  ["a space at the start", " a", AT_AN_END],
+  ["a no-break space at the end", "a\u00A0", AT_AN_END],
+  ["a zero width space inside", "Copy\u200Bwriter", HIDDEN("200B")],
+  ["a word joiner", "a\u2060b", HIDDEN("2060")],
+  ["a soft hyphen", "Copy\u00ADwriter", HIDDEN("00AD")],
+  ["a mark that sets the direction", "\u05D0\u200F", HIDDEN("200F")],
+  ["a byte order mark inside", "a\uFEFFb", HIDDEN("FEFF")],
+  ["a Hangul filler inside", "a\u3164b", HIDDEN("3164")],
+  ["a blank Braille pattern inside", "a\u2800b", HIDDEN("2800")],
+  ["a noncharacter", "a\uFFFFb", HIDDEN("FFFF")],
+  ["ZWNJ in Latin", "Auf\u200Clage", HIDDEN("200C")],
+  ["ZWJ in Latin", "a\u200Db", HIDDEN("200D")],
+  ["ZWNJ twice", "\u0647\u200C\u200C\u0631", HIDDEN("200C")],
+  ["ZWNJ after a space", "\u0647 \u200C\u0631", HIDDEN("200C")],
+  ["ZWJ after the last emoji", "\u{1F469}\u200D", HIDDEN("200D")],
+  ["ZWJ between an emoji and a letter", "\u{1F469}\u200Da", HIDDEN("200D")],
+  ["a selector after a letter", "a\uFE0F", HIDDEN("FE0F")],
+  ["two selectors", "\u2764\uFE0F\uFE0F", HIDDEN("FE0F")],
+  ["a selector after a digit alone", "1\uFE0F", HIDDEN("FE0F")],
+  ["a Han variant after a letter", "a\u{E0100}", HIDDEN("E0100")],
+  ["two Han variants", "\u845B\u{E0100}\u{E0101}", HIDDEN("E0101")],
+  ["a Mongolian selector in Latin", "a\u180B", HIDDEN("180B")],
+  [
+    "the flag of Scotland",
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+    HIDDEN("E0067"),
+  ],
+] as const
+
+/** Each text only has white space or characters that do not show. */
+export const BLANK_TEXTS = [
+  ["a space", " "],
+  ["a no-break space", "\u00A0"],
+  ["an em space", "\u2003"],
+  ["an ideographic space", "\u3000"],
+  ["a zero width space", "\u200B"],
+  ["a Hangul filler", "\u3164"],
+  ["a blank Braille pattern", "\u2800"],
+  ["a selector and a joiner", "\uFE0F\u200D"],
+  ["many of them", " \u200B\u00A0\u2060 "],
+] as const
+
 export const MODELS = [
   ["one letter", "a"],
   ["one digit", "7"],

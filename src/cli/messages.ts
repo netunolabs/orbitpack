@@ -9,7 +9,7 @@ import {
 } from "../format/settings.ts"
 import { escapeText } from "../format/text.ts"
 
-const MAX_PROBLEMS = 50
+const MAX_SHOWN = 50
 const PLAIN_PATH = /^[A-Za-z0-9._/-]+$/
 
 export const HELP = `orbitpack: package AI agents into one versioned file
@@ -60,12 +60,18 @@ export function problemsMessage(
   path: string,
   problems: readonly Problem[],
 ): string {
-  const lines = problems
-    .slice(0, MAX_PROBLEMS)
+  // The reader stops at a limit, and then its last problem only says that there are more.
+  const cut = problems.at(-1)?.code === "too-many-problems"
+  const listed = cut ? problems.slice(0, -1) : problems
+  const atLeast = cut ? "more than " : ""
+  const lines = listed
+    .slice(0, MAX_SHOWN)
     .map((problem) => `  ${place(problem)}${problem.message}`)
-  const hidden = problems.length - lines.length
-  if (hidden > 0) lines.push(`  and ${count(hidden, "more problem")}`)
-  const title = `✗ ${path}: ${count(problems.length, "problem")}`
+  const hidden = listed.length - lines.length
+  if (hidden > 0) {
+    lines.push(`  and ${atLeast}${count(hidden, "more problem")}`)
+  }
+  const title = `✗ ${path}: ${atLeast}${count(listed.length, "problem")}`
   return [title, "", ...lines, ""]
     .map((line) => `${escapeText(line)}\n`)
     .join("")

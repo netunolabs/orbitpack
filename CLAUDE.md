@@ -26,7 +26,7 @@ This file has the map and the rules. Add what would make someone act differently
 - **Runtime dependencies are few and have exact versions**: `fflate` and `yaml`. A new one needs a strong reason, because each one reads hostile files on someone else's machine.
 - **`fflate` writes the gzip.** The `zlib` in Node compresses differently on each CPU, so the same folder would give different files. It only reads.
 - **Every byte of a pack is hostile.** Text from a pack goes through `quote()` or `escapeText()` before it is printed, reads have a limit, and links are not followed inside a folder.
-- **A problem says what to fix**, with the file and the line, and a pack gets all of them at once.
+- **A problem says what to fix**, with the file and the line, and a pack gets all of them at once, up to 1,000.
 - **Exit codes are a contract**: 0 valid, 1 invalid, 2 the command could not run.
 
 ## Comments

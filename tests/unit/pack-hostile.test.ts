@@ -91,10 +91,12 @@ describe("a file that has no place in a pack", () => {
     },
   )
 
-  it("gives a reason for each of them, without overflowing the stack", () => {
+  it("gives a reason for the first of them, without overflowing the stack", () => {
     const paths = Array.from({ length: 200_000 }, (_, index) => `x${index}`)
     const files = packFiles(Object.fromEntries(paths.map((path) => [path, ""])))
-    expect(reasons(encodePack(files))).toHaveLength(paths.length + 1)
+    const found = reasons(encodePack(files))
+    expect(found).toHaveLength(1001)
+    expect(found[1]).toBe("x0 is not part of the pack format")
   })
 
   it("has its name in the message as a person wrote it", () => {
@@ -210,12 +212,12 @@ describe("decodePack, with a tar archive that is not the only encoding", () => {
     }
   })
 
-  it("reports every entry of an archive full of wrong ones", () => {
+  it("stops at the limit in an archive full of wrong entries", () => {
     const wrong = Array.from({ length: 20_000 }, (_, index) => ({
       path: `agents/A${index}/prompt.md`,
     }))
     const result = decodePack(packOf([...VALID, ...wrong]))
-    expect(reasons(result)).toHaveLength(40_000)
+    expect(reasons(result)).toHaveLength(1001)
   })
 })
 

@@ -319,6 +319,19 @@ describe("a hostile pack.yaml", () => {
     expect(problems).toHaveLength(1)
   })
 
+  it("leaves the stack traces of the program as they are", () => {
+    const { stackTraceLimit } = Error
+    try {
+      Error.stackTraceLimit = 7
+      readManifest(bytes("format: [,-,-\n"))
+      expect(Error.stackTraceLimit).toBe(7)
+      readManifest(bytes("[".repeat(60_000)))
+      expect(Error.stackTraceLimit).toBe(7)
+    } finally {
+      Error.stackTraceLimit = stackTraceLimit
+    }
+  })
+
   it("reads thousands of agents fast", () => {
     const text = filled(MANIFEST, (index) => `  - a${index}\n`)
     expect(readFast(text).manifest?.agents.length).toBeGreaterThan(5000)

@@ -104,6 +104,25 @@ describe("problemsMessage", () => {
   })
 
   it.each([
+    [50, "more than 50 problems", undefined],
+    [1000, "more than 1000 problems", "  and more than 950 more problems"],
+  ])("says that a list of %i was cut", (total, title, rest) => {
+    const problems = Array.from({ length: total }, (_, index) => ({
+      code: "unknown-file" as const,
+      message: `problem ${index}`,
+    }))
+    const more = { code: "too-many-problems", message: "has more" } as const
+    const lines = problemsMessage("x", [...problems, more]).split("\n")
+    expect(lines[0]).toBe(`✗ x: ${title}`)
+    expect(lines.slice(51)).toEqual([
+      "  problem 49",
+      ...(rest === undefined ? [] : [rest]),
+      "",
+      "",
+    ])
+  })
+
+  it.each([
     ["a b.md", '"a b.md"'],
     ["", '""'],
     ["::error::x", '"::error::x"'],
