@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-yaml-total-too-large: 1 problem
+
+  agents  has more than 128 KiB of agent.yaml files: shorten them, or split the pack
+

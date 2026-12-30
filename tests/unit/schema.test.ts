@@ -2,15 +2,19 @@ import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { parse } from "yaml"
 import { readAgentFile } from "../../src/format/agent-file.ts"
+import { DESCRIPTION_3, NAME } from "../../src/format/fields.ts"
 import { FORMATS, type Format } from "../../src/format/limits.ts"
 import {
+  BLANK_TEXTS,
   DESCRIPTIONS,
   LONE_SURROGATES,
   MODELS,
   manifestReasons,
   manifestText,
+  NAMES,
   NOT_DESCRIPTIONS,
   NOT_MODELS,
+  NOT_NAMES,
   NOT_SEMVER,
   NOT_SLUGS,
   SEMVER_VALID,
@@ -54,6 +58,12 @@ const VALID_CASES: readonly Case[] = [
   ),
   ...inField("description", DESCRIPTIONS),
 ]
+
+const LONE_SURROGATE = /\p{Cs}/u
+
+/** Characters over U+FFFF that do not show: the pattern of format 3 takes one alone for text. */
+const HIDDEN_OVER_FFFF =
+  /[\u{13430}-\u{13442}\u{16FE4}\u{1BCA0}-\u{1BCA3}\u{1D159}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}\p{Noncharacter_Code_Point}]/gu
 
 const INVALID_CASES: readonly Case[] = [
   ["an unknown field", { ...VALID, author: "someone" }],
@@ -187,7 +197,11 @@ describe.each(FORMATS)("pack-%i.schema.json and readManifest", (format) => {
         format: near(fc.constant(format)),
         name: near(slug),
         version: near(version),
-        description: near(fc.string({ unit: "binary", maxLength: 300 })),
+        description: near(
+          fc
+            .string({ unit: "binary", maxLength: 300 })
+            .map((text) => text.replace(HIDDEN_OVER_FFFF, "a")),
+        ),
         agents: near(fc.array(slug, { maxLength: 3 })),
       },
       { requiredKeys: ["format", "name", "version"] },
@@ -198,6 +212,28 @@ describe.each(FORMATS)("pack-%i.schema.json and readManifest", (format) => {
       }),
       { numRuns: 3000 },
     )
+  })
+})
+
+describe("a blank description", () => {
+  it.each(BLANK_TEXTS)("is refused only in format 3: %s", (_, description) => {
+    const by = (format: Format) =>
+      acceptedBy(format, { format, ...VALID, description })
+    expect(by(1)).toEqual(["schema", "reader"])
+    expect(by(2)).toEqual(["schema", "reader"])
+    expect(by(3)).toEqual([])
+  })
+
+  it("is the same for both on every character up to U+FFFF", () => {
+    const differ: string[] = []
+    for (let code = 0; code <= 0xffff; code++) {
+      const description = String.fromCharCode(code)
+      if (LONE_SURROGATE.test(description)) continue
+      const reader = DESCRIPTION_3.check(description) === undefined
+      const value = { format: 3, ...VALID, description }
+      if (MATCHES[3](value) !== reader) differ.push(description)
+    }
+    expect(differ).toEqual([])
   })
 })
 
@@ -364,19 +400,35 @@ const VALID_AGENT_FILES = inAgentFile([
     "the highest limits",
     { limits: { steps: 10_000, turn_ms: 86_400_000, command_ms: 86_400_000 } },
   ],
-  ...DESCRIPTIONS.filter(([, text]) => [...text].length <= 80).map(
-    ([what, name]) => [`the name with ${what}`, { name }] as const,
-  ),
-  ["a name of 80 characters", { name: "a".repeat(80) }],
+  ...NAMES.map(([what, name]) => [`the name with ${what}`, { name }] as const),
 ])
+
+/** Where a hidden character is, and the ones over U+FFFF: a pattern for every tool sees neither. */
+const ONLY_THE_READER_REFUSES: readonly string[] = [
+  "a sentence in tag characters",
+  "a zero width space inside",
+  "ZWNJ in Latin",
+  "ZWJ in Latin",
+  "ZWNJ twice",
+  "ZWNJ after a space",
+  "ZWJ after the last emoji",
+  "ZWJ between an emoji and a letter",
+  "a selector after a letter",
+  "two selectors",
+  "a selector after a digit alone",
+  "a Han variant after a letter",
+  "two Han variants",
+  "a Mongolian selector in Latin",
+  "the flag of Scotland",
+]
 
 const INVALID_AGENT_FILES = inAgentFile([
   ["no name", { name: undefined }],
   ["a number as the name", { name: 1 }],
-  ["a name of 81 characters", { name: "a".repeat(81) }],
-  ...NOT_DESCRIPTIONS.map(
-    ([what, name]) => [`the name with ${what}`, { name }] as const,
-  ),
+  ...[
+    ...NOT_NAMES.filter(([what]) => !ONLY_THE_READER_REFUSES.includes(what)),
+    ...NOT_DESCRIPTIONS.slice(3),
+  ].map(([what, name]) => [`the name with ${what}`, { name }] as const),
   ["an unknown field", { email: "someone@example.com" }],
   ["the model of format 2", { model: "example/large-1" }],
   ["a field in camelCase", { defaultModel: "example/large-1" }],
@@ -426,7 +478,10 @@ describe("agent-3.schema.json and the reader of agent.yaml", () => {
     const optional = { requiredKeys: [] }
     const file = fc.record(
       {
-        name: near("Copywriter", "a".repeat(80), "a".repeat(81), "", "a\nb"),
+        name: near(
+          ...["Copywriter", "Ad writer", "a".repeat(80), "a".repeat(81), ""],
+          ...["a\nb", " ", "a\u3164", "\u{1F469}\u200D\u{1F4BB}"],
+        ),
         default_model: near("example/large-1", "a:b", "a b", "", "12:30"),
         capabilities: fc.oneof(
           fc.record(
@@ -459,6 +514,28 @@ describe("agent-3.schema.json and the reader of agent.yaml", () => {
       { numRuns: 3000 },
     )
     expect(valid).toBeGreaterThan(300)
+  })
+
+  it.each(NOT_NAMES.filter(([what]) => ONLY_THE_READER_REFUSES.includes(what)))(
+    "do not agree on the name with %s",
+    (_, name) => {
+      expect(agentFileAcceptedBy({ name })).toEqual(["schema"])
+    },
+  )
+
+  it("agree on every character up to U+FFFF as a name, alone or after a letter", () => {
+    const inSomePlace =
+      /[\u180B-\u180F]|[\u200B-\u200D]|[\uFE00-\uFE02]|\uFE0E|\uFE0F/
+    const differ: string[] = []
+    for (let code = 0; code <= 0xffff; code++) {
+      const char = String.fromCharCode(code)
+      if (LONE_SURROGATE.test(char)) continue
+      for (const name of inSomePlace.test(char) ? [char] : [char, `a${char}`]) {
+        const reader = NAME.check(name) === undefined
+        if (MATCHES_AGENT_FILE({ name }) !== reader) differ.push(name)
+      }
+    }
+    expect(differ).toEqual([])
   })
 
   it.each([

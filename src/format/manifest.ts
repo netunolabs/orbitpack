@@ -1,6 +1,12 @@
 import { isScalar } from "yaml"
 import { type ListedAgent, readAgents } from "./agents.ts"
-import { DESCRIPTION, type Rule, SLUG, VERSION } from "./fields.ts"
+import {
+  DESCRIPTION,
+  DESCRIPTION_3,
+  type Rule,
+  SLUG,
+  VERSION,
+} from "./fields.ts"
 import { FORMATS, type Format, MAX_MANIFEST_BYTES } from "./limits.ts"
 import { MANIFEST_PATH } from "./paths.ts"
 import type { Problem } from "./problem.ts"
@@ -101,7 +107,8 @@ function readFields(reader: YamlReader): ManifestReading {
   }
   const name = readField(reader, fields, "name", SLUG)
   const version = readField(reader, fields, "version", VERSION)
-  const description = readField(reader, fields, "description", DESCRIPTION)
+  const visible = format === 3 ? DESCRIPTION_3 : DESCRIPTION
+  const description = readField(reader, fields, "description", visible)
   const agents = readAgents(reader, format, fields.get("agents"))
   if (problems.length > 0 || !name || !version || !agents) {
     return { format, problems, unknownFormat: false, ...(agents && { agents }) }

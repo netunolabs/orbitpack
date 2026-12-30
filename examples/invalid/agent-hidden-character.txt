@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-hidden-character: 1 problem
+
+  agents/writer/agent.yaml:2  name has the character U+200B, which does not show here: remove it
+

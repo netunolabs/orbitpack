@@ -6,7 +6,8 @@ import {
   MAX_VERSION_CHARS,
 } from "./limits.ts"
 import type { ProblemCode } from "./problem.ts"
-import { quote } from "./text.ts"
+import { codePoint, quote } from "./text.ts"
+import { hasSpaceAtAnEnd, hiddenCharacter, isVisible } from "./visible.ts"
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/
@@ -16,6 +17,8 @@ const SEMVER =
 const MODEL_PATTERN = /^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]*$/
 const LINE_BREAK = /[\n\r\u2028\u2029]/
 const NOT_PLAIN = /[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u
+
+const NOTHING_SHOWS = "has only spaces or characters that do not show"
 
 /** A rule of a text field. `check` says what is wrong with the value, to follow the name of the field. */
 export type Rule = {
@@ -70,12 +73,29 @@ export const DESCRIPTION: Rule = {
       : oneLine(value, MAX_DESCRIPTION_CHARS),
 }
 
+/** The description of formats 1 and 2 may be blank, and in format 3 a person has to see something. */
+export const DESCRIPTION_3: Rule = {
+  code: "bad-description",
+  check: (value) =>
+    value === "" || isVisible(value)
+      ? DESCRIPTION.check(value)
+      : `${NOTHING_SHOWS}: write it or remove the field`,
+}
+
 export const NAME: Rule = {
   code: "bad-name",
-  check: (value) =>
-    value === ""
-      ? "is empty: write the name of the job, such as Copywriter"
-      : oneLine(value, MAX_NAME_CHARS),
+  check: (value) => {
+    const write = "write the name of the job, such as Copywriter"
+    if (value === "") return `is empty: ${write}`
+    if (!isVisible(value)) return `${NOTHING_SHOWS}: ${write}`
+    const wrong = oneLine(value, MAX_NAME_CHARS)
+    if (wrong) return wrong
+    if (hasSpaceAtAnEnd(value)) return "starts or ends with a space: remove it"
+    const hidden = hiddenCharacter(value)
+    return hidden
+      ? `has the character U+${codePoint(hidden)}, which does not show here: remove it`
+      : undefined
+  },
 }
 
 export const MODEL: Rule = {

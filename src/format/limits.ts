@@ -5,6 +5,8 @@ export type Format = (typeof FORMATS)[number]
 export const NEWEST_FORMAT: Format = 3
 export const MAX_MANIFEST_BYTES: number = 64 * KIB
 export const MAX_AGENT_FILE_BYTES: number = 16 * KIB
+/** All the `agent.yaml` of a pack together: YAML is the slow part of reading a pack. */
+export const MAX_AGENT_FILES_BYTES: number = 128 * KIB
 export const MAX_PROMPT_BYTES: number = 256 * KIB
 /** The `.pack` file and the tar archive inside it share this limit. */
 export const MAX_PACK_BYTES: number = 10 * KIB * KIB

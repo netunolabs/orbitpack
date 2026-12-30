@@ -1,0 +1,8 @@
+format: 3
+name: travel-desk
+version: 1.0.0
+description: Agents that plan a trip, each one with a name in the language that it answers in.
+agents:
+  - packing-list
+  - trip-planner-fa
+  - trip-planner-mr

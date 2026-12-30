@@ -28,6 +28,7 @@ export const PROBLEM_CODES = [
   "symbolic-link",
   "too-deep",
   "too-large",
+  "too-many-problems",
   "unknown-field",
   "unknown-file",
   "unlisted-agent",
@@ -51,6 +52,14 @@ export type Problem = {
   readonly path?: string
   readonly line?: number
   readonly message: string
+}
+
+/** Nobody reads this many, and a pack of a few KiB can have millions. */
+export const MAX_PROBLEMS = 1000
+
+/** Whether there is already one problem over the limit: the rest of the pack does not need to be checked. */
+export function isFull({ length }: readonly Problem[]): boolean {
+  return length > MAX_PROBLEMS
 }
 
 /** What is wrong with a value, before anyone knows where it is. */

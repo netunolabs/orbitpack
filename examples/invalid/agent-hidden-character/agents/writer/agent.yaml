@@ -1,0 +1,2 @@
+# The name has a zero width space between "news" and "letter".
+name: "News\u200Bletter writer"

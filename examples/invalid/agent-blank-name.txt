@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-blank-name: 1 problem
+
+  agents/writer/agent.yaml:1  name has only spaces or characters that do not show: write the name of the job, such as Copywriter
+

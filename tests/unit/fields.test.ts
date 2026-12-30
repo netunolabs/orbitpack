@@ -2,6 +2,7 @@ import fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   DESCRIPTION,
+  DESCRIPTION_3,
   FILES,
   MODEL,
   NAME,
@@ -10,11 +11,14 @@ import {
 } from "../../src/format/fields.ts"
 import { quote } from "../../src/format/text.ts"
 import {
+  BLANK_TEXTS,
   DESCRIPTIONS,
   LONE_SURROGATES,
   MODELS,
+  NAMES,
   NOT_DESCRIPTIONS,
   NOT_MODELS,
+  NOT_NAMES,
   NOT_SEMVER,
   NOT_SLUGS,
   SEMVER_VALID,
@@ -146,27 +150,40 @@ describe("FILES", () => {
   )
 })
 
-describe("NAME", () => {
+describe("DESCRIPTION_3", () => {
   it.each([
-    ["one character", "a"],
-    ["a job", "Copywriter"],
-    ["80 characters", "a".repeat(80)],
-    ["80 emoji", "\u{1F600}".repeat(80)],
-    ["accents and punctuation", "Redatora de an\u00FAncios: #1"],
+    ...DESCRIPTIONS,
+    ["a hidden character beside a letter", "a\u200B"] as const,
   ])("accepts %s", (_, text) => {
+    expect(DESCRIPTION_3.check(text)).toBeUndefined()
+  })
+
+  it.each(BLANK_TEXTS)("refuses %s, which DESCRIPTION accepts", (_, text) => {
+    expect(DESCRIPTION.check(text)).toBeUndefined()
+    expect(DESCRIPTION_3.check(text)).toBe(
+      "has only spaces or characters that do not show: write it or remove the field",
+    )
+  })
+
+  it.each([...NOT_DESCRIPTIONS, ...LONE_SURROGATES])(
+    "refuses %s",
+    (_, text, reason) => {
+      expect(DESCRIPTION_3.check(text)).toBe(reason)
+    },
+  )
+})
+
+describe("NAME", () => {
+  it.each(NAMES)("accepts %s", (_, text) => {
     expect(NAME.check(text)).toBeUndefined()
   })
 
-  const notNames: readonly (readonly [string, string, string])[] = [
-    ["empty", "", "is empty: write the name of the job, such as Copywriter"],
-    ["81 characters", "a".repeat(81), "has more than 80 characters"],
-    ...NOT_DESCRIPTIONS.slice(3),
-    ...LONE_SURROGATES,
-  ]
-
-  it.each(notNames)("refuses %s", (_, text, reason) => {
-    expect(NAME.check(text)).toBe(reason)
-  })
+  it.each([...NOT_NAMES, ...NOT_DESCRIPTIONS.slice(3), ...LONE_SURROGATES])(
+    "refuses %s",
+    (_, text, reason) => {
+      expect(NAME.check(text)).toBe(reason)
+    },
+  )
 
   it("has a code for each rule", () => {
     expect(

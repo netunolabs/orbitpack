@@ -1,5 +1,4 @@
 import {
-  type Document,
   type ErrorCode,
   isAlias,
   isCollection,
@@ -9,15 +8,18 @@ import {
   LineCounter,
   type Node,
   type ParsedNode,
-  Parser,
-  parseDocument,
   visit,
   type YAMLMap,
   type YAMLParseError,
   type YAMLSeq,
 } from "yaml"
 import type { Format } from "./limits.ts"
-import type { Problem, ProblemCode, Wrong } from "./problem.ts"
+import {
+  isFull,
+  type Problem,
+  type ProblemCode,
+  type Wrong,
+} from "./problem.ts"
 import { escapeText, quote, shorten } from "./text.ts"
 import {
   dispute,
@@ -25,6 +27,7 @@ import {
   disputedSource,
   UNCLOSED_QUOTE,
 } from "./yaml-disputes.ts"
+import { type ParsedYaml, parseYaml } from "./yaml-document.ts"
 
 type Value = ParsedNode | null
 
@@ -45,43 +48,6 @@ export type Shape = {
 
 const MAX_MESSAGE_CHARS = 1000
 const TOO_DEEP = "is nested too deeply"
-
-type Parsed = {
-  readonly document: Document.Parsed
-  readonly errors: readonly YAMLParseError[]
-  /** The offsets of the lines that start with %. */
-  readonly directives: readonly number[]
-}
-
-function parse(text: string, lineCounter: LineCounter): Parsed | undefined {
-  try {
-    // `uniqueKeys` compares every pair of keys, which is slow on a hostile manifest: fields() does it.
-    const document = parseDocument(text, {
-      lineCounter,
-      prettyErrors: false,
-      schema: "core",
-      uniqueKeys: false,
-      version: "1.2",
-    })
-    const errors = document.errors.filter((error) => !isFalse(error, text))
-    if (errors.length > 0) return { document, errors, directives: [] }
-    const tokens = [...new Parser().parse(text)]
-    const directives = tokens.filter(({ type }) => type === "directive")
-    const offsets = directives.map(({ offset }) => offset)
-    return { document, errors, directives: offsets }
-  } catch (error) {
-    // The library limits the depth only after its parser, which is recursive.
-    if (error instanceof RangeError) return undefined
-    throw error
-  }
-}
-
-/** The library refuses a comment at the start of a line after some values, and YAML does not. */
-function isFalse({ message, pos: [start] }: YAMLParseError, text: string) {
-  return (
-    message.startsWith("Comments must be separated") && text[start - 1] === "\n"
-  )
-}
 
 /** The errors that the library words for a programmer. */
 const YAML_ERRORS: Partial<Record<ErrorCode, string>> = {
@@ -113,16 +79,17 @@ export class YamlReader {
   readonly #path: string
   readonly #lines = new LineCounter()
   readonly #text: string
-  readonly #parsed: Parsed | undefined
+  readonly #parsed: ParsedYaml | undefined
 
   constructor(path: string, text: string) {
     this.#path = path
     // In YAML a lone carriage return ends a line, and the library takes it as text.
     this.#text = text.replace(/\r\n?/g, "\n")
-    this.#parsed = parse(this.#text, this.#lines)
+    this.#parsed = parseYaml(this.#text, this.#lines)
   }
 
   add(code: ProblemCode, text: string, line?: number): void {
+    if (isFull(this.problems)) return
     const path = this.#path
     const message = escapeText(shorten(text, MAX_MESSAGE_CHARS))
     this.problems.push(
@@ -211,6 +178,7 @@ export class YamlReader {
   fields(mapping: Mapping, shape: Shape): Map<string, Field> {
     const fields = new Map<string, Field>()
     for (const { key, value } of mapping.items) {
+      if (isFull(this.problems)) break
       const line = this.line(key)
       const name = this.#keyName(key)
       if (!shape.fields.includes(name)) {
@@ -247,6 +215,7 @@ export class YamlReader {
         this.#checkNode(node, format)
         const inBraces = path.findLast(isCollection)?.flow
         if (format !== 1 && inBraces && key !== "key") this.#checkQuotes(node)
+        return isFull(this.problems) ? visit.BREAK : undefined
       },
     })
   }

@@ -1,0 +1,13 @@
+format: 3
+name: newsletter
+version: 1.0.0
+agents:
+  - bread
+  - cakes
+  - coffee
+  - cookies
+  - events
+  - offers
+  - pies
+  - recipes
+  - suppliers

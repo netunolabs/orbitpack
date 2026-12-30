@@ -8,6 +8,7 @@ import { readPackFile } from "../../src/format/read-pack-file.ts"
 import { accepted } from "../support/accepted.ts"
 import { contents } from "../support/contents.ts"
 import { gzipMember } from "../support/gzip-member.ts"
+import { NAMES } from "../support/manifest-cases.ts"
 import { bytes, packFiles } from "../support/pack.ts"
 import { packOf } from "../support/tar.ts"
 
@@ -23,13 +24,20 @@ const slugs = fc
 const prompts = fc
   .string({ unit: "binary" })
   .map((text) => text.replace(/[^\P{Cc}\t\r\n]/gu, "\n"))
-  .filter((text) => /^[^\ufeff]/.test(text) && /[^ \t\r\n]/.test(text))
+  .map((text) => `${text}.`)
+  .filter((text) => !text.startsWith("\ufeff"))
 
 const descriptions = fc
   .string({ unit: "binary", minLength: 1, maxLength: 280 })
-  .map((text) => text.replace(NOT_PLAIN, " "))
+  .map((text) => `${text.replace(NOT_PLAIN, " ").slice(0, 279)}.`)
 
-const settings = fc.record(
+type Settings = {
+  model?: string
+  capabilities?: object
+  limits?: { maxSteps: number }
+}
+
+const settings: fc.Arbitrary<Settings> = fc.record(
   {
     model: fc.stringMatching(/^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]{0,20}$/),
     capabilities: fc.constantFrom(
@@ -40,23 +48,38 @@ const settings = fc.record(
   { requiredKeys: [] },
 )
 
+/** The fields of `settings`, with the words of agent.yaml. */
+function agentYaml(name: string, asked: Settings): string {
+  const { model, capabilities, limits } = asked
+  return JSON.stringify({
+    name,
+    ...(model !== undefined && { default_model: model }),
+    ...(capabilities && { capabilities }),
+    ...(limits && { limits: { steps: limits.maxSteps, turn_ms: 1 } }),
+  })
+}
+
 const packs = fc
   .record({
-    format: fc.constantFrom(1, 2),
+    format: fc.constantFrom(1, 2, 3),
     name: slugs,
     description: descriptions,
     agents: fc.dictionary(slugs, prompts, { minKeys: 1, maxKeys: 5 }),
     settings,
+    job: fc.constantFrom(...NAMES.map(([, job]) => job)),
   })
-  .map(({ format, name, description, agents, settings }) => {
+  .map(({ format, name, description, agents, settings, job }) => {
     const version = "1.0.0"
     const list = Object.keys(agents).map((slug) =>
-      format === 1 ? slug : { slug, ...settings },
+      format === 2 ? { slug, ...settings } : slug,
     )
     const manifest = { format, name, version, description, agents: list }
     const files = new Map([["pack.yaml", bytes(JSON.stringify(manifest))]])
     for (const [slug, prompt] of Object.entries(agents)) {
       files.set(`agents/${slug}/prompt.md`, bytes(prompt))
+      if (format !== 3) continue
+      const yaml = agentYaml(job, settings)
+      files.set(`agents/${slug}/agent.yaml`, bytes(yaml))
     }
     return files
   })
@@ -97,7 +120,8 @@ describe("encodePack and decodePack", () => {
           ({ slug, prompt }) =>
             [`agents/${slug}/prompt.md`, bytes(prompt)] as const,
         )
-        expect(agents).toHaveLength(files.size - 1)
+        const each = pack.manifest.format === 3 ? 2 : 1
+        expect(agents).toHaveLength((files.size - 1) / each)
         expect(contents(files)).toMatchObject(contents(new Map(agents)))
       }),
     )
