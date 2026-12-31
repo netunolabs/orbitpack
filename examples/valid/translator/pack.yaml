@@ -1,0 +1,5 @@
+format: 3
+name: translator
+version: 0.1.0
+agents:
+  - translator

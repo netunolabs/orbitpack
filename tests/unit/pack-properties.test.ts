@@ -2,10 +2,13 @@ import { spawnSync } from "node:child_process"
 import { gunzipSync } from "node:zlib"
 import fc from "fast-check"
 import { describe, expect, it } from "vitest"
-import { decodePack, encodePack } from "../../src/format/pack.ts"
+import { decodePack } from "../../src/format/decode-pack.ts"
+import { encodePack } from "../../src/format/pack.ts"
+import { readPackFile } from "../../src/format/read-pack-file.ts"
 import { accepted } from "../support/accepted.ts"
 import { contents } from "../support/contents.ts"
 import { gzipMember } from "../support/gzip-member.ts"
+import { NAMES } from "../support/manifest-cases.ts"
 import { bytes, packFiles } from "../support/pack.ts"
 import { packOf } from "../support/tar.ts"
 
@@ -21,13 +24,20 @@ const slugs = fc
 const prompts = fc
   .string({ unit: "binary" })
   .map((text) => text.replace(/[^\P{Cc}\t\r\n]/gu, "\n"))
-  .filter((text) => /^[^\ufeff]/.test(text) && /[^ \t\r\n]/.test(text))
+  .map((text) => `${text}.`)
+  .filter((text) => !text.startsWith("\ufeff"))
 
 const descriptions = fc
   .string({ unit: "binary", minLength: 1, maxLength: 280 })
-  .map((text) => text.replace(NOT_PLAIN, " "))
+  .map((text) => `${text.replace(NOT_PLAIN, " ").slice(0, 279)}.`)
 
-const settings = fc.record(
+type Settings = {
+  model?: string
+  capabilities?: object
+  limits?: { maxSteps: number }
+}
+
+const settings: fc.Arbitrary<Settings> = fc.record(
   {
     model: fc.stringMatching(/^[A-Za-z0-9@~][A-Za-z0-9._:/@~-]{0,20}$/),
     capabilities: fc.constantFrom(
@@ -38,26 +48,49 @@ const settings = fc.record(
   { requiredKeys: [] },
 )
 
+/** The fields of `settings`, with the words of agent.yaml. */
+function agentYaml(name: string, asked: Settings): string {
+  const { model, capabilities, limits } = asked
+  return JSON.stringify({
+    name,
+    ...(model !== undefined && { default_model: model }),
+    ...(capabilities && { capabilities }),
+    ...(limits && { limits: { steps: limits.maxSteps, turn_ms: 1 } }),
+  })
+}
+
 const packs = fc
   .record({
-    format: fc.constantFrom(1, 2),
+    format: fc.constantFrom(1, 2, 3),
     name: slugs,
     description: descriptions,
     agents: fc.dictionary(slugs, prompts, { minKeys: 1, maxKeys: 5 }),
     settings,
+    job: fc.constantFrom(...NAMES.map(([, job]) => job)),
   })
-  .map(({ format, name, description, agents, settings }) => {
+  .map(({ format, name, description, agents, settings, job }) => {
     const version = "1.0.0"
     const list = Object.keys(agents).map((slug) =>
-      format === 1 ? slug : { slug, ...settings },
+      format === 2 ? { slug, ...settings } : slug,
     )
     const manifest = { format, name, version, description, agents: list }
     const files = new Map([["pack.yaml", bytes(JSON.stringify(manifest))]])
     for (const [slug, prompt] of Object.entries(agents)) {
       files.set(`agents/${slug}/prompt.md`, bytes(prompt))
+      if (format !== 3) continue
+      const yaml = agentYaml(job, settings)
+      files.set(`agents/${slug}/agent.yaml`, bytes(yaml))
     }
     return files
   })
+
+/** decodePack() returns Buffers, and readPackFile() plain arrays: only the bytes are the same. */
+function hexOf(files: Iterable<[string, Uint8Array]>) {
+  return [...files].map(([path, content]) => [
+    path,
+    Buffer.from(content).toString("hex"),
+  ])
+}
 
 type Edit = { at: number; removed: number; inserted: Uint8Array }
 
@@ -87,7 +120,8 @@ describe("encodePack and decodePack", () => {
           ({ slug, prompt }) =>
             [`agents/${slug}/prompt.md`, bytes(prompt)] as const,
         )
-        expect(agents).toHaveLength(files.size - 1)
+        const each = pack.manifest.format === 3 ? 2 : 1
+        expect(agents).toHaveLength((files.size - 1) / each)
         expect(contents(files)).toMatchObject(contents(new Map(agents)))
       }),
     )
@@ -175,6 +209,37 @@ describe("decodePack", () => {
       }),
       { numRuns: 1000 },
     )
+  })
+})
+
+describe("readPackFile", () => {
+  it("decides as decodePack() does, for a pack with one byte changed", async () => {
+    await fc.assert(
+      fc.asyncProperty(packs, edits, async (files, edit) => {
+        const file = accepted(encodePack(files))
+        for (const one of [file, edited(file, edit)]) {
+          const read = await readPackFile(one)
+          const decoded = decodePack(one)
+          expect(read.ok).toBe(decoded.ok)
+          if (read.ok && decoded.ok) {
+            expect(read.value.agents).toEqual(decoded.value.agents)
+            expect(read.value.manifest).toEqual(decoded.value.manifest)
+            expect(hexOf(read.value.files)).toEqual(hexOf(decoded.value.files))
+          }
+        }
+      }),
+      { numRuns: 500 },
+    )
+  })
+
+  it("refuses a file over the limit and a format that it does not know", async () => {
+    const large = new Uint8Array(10 * 1024 * 1024 + 1)
+    expect(await readPackFile(large)).toEqual(decodePack(large))
+    const manifest = bytes("format: 99\nother: rules\n")
+    const newer = packOf([{ path: "pack.yaml", content: manifest }])
+    const read = await readPackFile(newer)
+    expect(read.ok).toBe(false)
+    expect(read).toEqual(decodePack(newer))
   })
 })
 

@@ -34,10 +34,11 @@ export function decodeText(path: string, bytes: Uint8Array): Result<string> {
       bytes,
     )
   } catch {
-    return invalid({ path, message: "is not valid UTF-8" })
+    return invalid({ code: "not-utf8", path, message: "is not valid UTF-8" })
   }
   if (text.startsWith(BYTE_ORDER_MARK)) {
     return invalid({
+      code: "byte-order-mark",
       path,
       line: 1,
       message: "starts with a byte order mark: save it as plain UTF-8",
@@ -47,7 +48,7 @@ export function decodeText(path: string, bytes: Uint8Array): Result<string> {
   if (control) {
     const line = text.slice(0, control.index).split("\n").length
     const message = `has the control character U+${codePoint(control[0])}`
-    return invalid({ path, line, message })
+    return invalid({ code: "control-character", path, line, message })
   }
   return valid(text)
 }

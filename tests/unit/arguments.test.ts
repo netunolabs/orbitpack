@@ -99,4 +99,71 @@ describe("readCommand", () => {
     expect(message).toMatch(/^Option '-o' argument is ambiguous\. Did you /)
     expect(message).not.toContain("\n")
   })
+
+  it.each([
+    [
+      ["validate", "ads", "--format", "2"],
+      { name: "validate", path: "ads", format: 2 },
+    ],
+    [
+      ["validate", "--format=1", "ads"],
+      { name: "validate", path: "ads", format: 1 },
+    ],
+    [
+      ["build", "m", "--agent", "ads"],
+      { name: "build", folder: "m", agent: { slug: "ads" } },
+    ],
+    [
+      ["build", "m", "--agent", "ads", "--name", "solo", "--version", "2.0.0"],
+      {
+        name: "build",
+        folder: "m",
+        agent: { slug: "ads", name: "solo", version: "2.0.0" },
+      },
+    ],
+    [
+      ["build", "--version", "2.0.0", "--agent", "ads", "m", "-o", "x.pack"],
+      {
+        name: "build",
+        folder: "m",
+        output: "x.pack",
+        agent: { slug: "ads", version: "2.0.0" },
+      },
+    ],
+    [
+      ["build", "--agent=ads", "--version", "2.0.0"],
+      { name: "build", folder: ".", agent: { slug: "ads", version: "2.0.0" } },
+    ],
+  ])("reads the options of format 3: %j", (args, command) => {
+    expect(readCommand(args)).toEqual(command)
+  })
+
+  it.each([
+    [["validate", "a", "--format", "4"], "--format must be 1, 2 or 3"],
+    [["validate", "a", "--format", "03"], "--format must be 1, 2 or 3"],
+    [["build", "a", "--format", "3"], "only validate takes --format"],
+    [["validate", "a", "--agent", "ads"], "only build takes --agent"],
+    [["validate", "a", "--name", "solo"], "only build takes --name"],
+    [
+      ["build", "a", "--name", "solo"],
+      "--name and --version <version> go with --agent",
+    ],
+    [
+      ["build", "a", "--version", "2.0.0"],
+      "--name and --version <version> go with --agent",
+    ],
+    [["build", "a", "--agent", ""], "--agent takes the slug of an agent"],
+    [
+      ["build", "a", "--agent", "ads", "--version"],
+      "--version goes without a command",
+    ],
+    [
+      ["-v", "build", "a", "--agent", "ads", "--version", "2.0.0"],
+      "--version goes without a command",
+    ],
+    [["--version", "2.0.0"], "--version goes without a command"],
+    [["build", "--version", "2.0.0", "a", "b"], "build takes one folder"],
+  ])("refuses %j", (args, message) => {
+    expect(messageOf(args)).toBe(message)
+  })
 })

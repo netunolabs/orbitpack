@@ -1,0 +1,10 @@
+name: Copywriter
+default_model: example/large-1
+
+capabilities:
+  # It saves its drafts in the folder that it is given, so it needs to write.
+  files: write
+
+limits:
+  steps: 40
+  turn_ms: 600000

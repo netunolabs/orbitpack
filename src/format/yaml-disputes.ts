@@ -1,4 +1,5 @@
 import type { Format } from "./limits.ts"
+import type { Wrong } from "./problem.ts"
 import { codePoint } from "./text.ts"
 
 /** Some YAML readers refuse it, and others join two of them into one character. */
@@ -14,10 +15,12 @@ const BLOCK_INDENTATION = /^[|>][-+]?[1-9]/
 /** Some YAML readers end the line at U+2028 and U+2029, and refuse the others. */
 const CHARACTER = /[\t\u2028\u2029\uFEFF\uFFFE\uFFFF]/
 
-type Dispute = { readonly index: number; readonly message: string }
+type Dispute = Wrong & { readonly index: number }
 
-export const UNCLOSED_QUOTE =
-  "has a quote that opens on this line or above it, and never closes"
+export const UNCLOSED_QUOTE: Wrong = {
+  code: "yaml-syntax",
+  message: "has a quote that opens on this line or above it, and never closes",
+}
 
 /** The types of YAML 1.1 that YAML 1.2 reads as text. Many readers still follow the older version. */
 const YAML_1_1: readonly RegExp[] = [
@@ -32,33 +35,47 @@ export function disputedCharacter(text: string): Dispute | undefined {
   const found = CHARACTER.exec(text)
   if (!found) return undefined
   const [char] = found
-  const message =
-    char === "\t"
-      ? "has a tab: use spaces"
-      : `has the character U+${codePoint(char)}: YAML readers do not agree on it`
-  return { index: found.index, message }
+  const { index } = found
+  return char === "\t"
+    ? { index, code: "yaml-tab", message: "has a tab: use spaces" }
+    : {
+        index,
+        code: "yaml-dispute",
+        message: `has the character U+${codePoint(char)}: YAML readers do not agree on it`,
+      }
 }
 
 /** What is wrong with a value as it is written in the file, when YAML readers do not agree on it. */
 export function disputedSource(
   source: string,
   format: Format,
-): string | undefined {
-  if (BLOCK_INDENTATION.test(source)) {
-    return "has a block of text with an indentation number: write it on one line"
+): Wrong | undefined {
+  if (!/^["']/.test(source)) {
+    return BLOCK_INDENTATION.test(source)
+      ? dispute(
+          "has a block of text with an indentation number: write it on one line",
+        )
+      : undefined
   }
-  if (!/^["']/.test(source)) return undefined
   if (!CLOSED.test(source)) return UNCLOSED_QUOTE
   if (source.startsWith("'")) return undefined
   if (SURROGATE_ESCAPE.test(source)) {
-    return "has a surrogate escape, such as \\uD83D: write the character itself"
+    return dispute(
+      "has a surrogate escape, such as \\uD83D: write the character itself",
+    )
   }
   if (format !== 1 && ESCAPED_SLASH.test(source)) {
-    return "has a backslash before a slash, and not every YAML reader accepts it: write only the slash"
+    return dispute(
+      "has a backslash before a slash, and not every YAML reader accepts it: write only the slash",
+    )
   }
   return ESCAPED_EMPTY_LINE.test(source)
-    ? "has an empty line after a backslash: remove one of the two"
+    ? dispute("has an empty line after a backslash: remove one of the two")
     : undefined
+}
+
+export function dispute(message: string): Wrong {
+  return { code: "yaml-dispute", message }
 }
 
 /** Whether a plain text is a boolean, a date or a number for readers of YAML 1.1. */

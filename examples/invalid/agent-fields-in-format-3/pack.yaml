@@ -1,0 +1,6 @@
+format: 3
+name: newsletter
+version: 1.0.0
+agents:
+  - slug: writer
+    default_model: example/large-1

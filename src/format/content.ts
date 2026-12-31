@@ -1,25 +1,50 @@
-import type { AgentSettings, ListedAgent } from "./agents.ts"
-import { checkSlug } from "./fields.ts"
-import { MAX_PACK_BYTES, MAX_PROMPT_BYTES, TOO_LARGE } from "./limits.ts"
+import { type AgentFile, readAgentFile } from "./agent-file.ts"
+import type { ListedAgent } from "./agents.ts"
+import { SLUG } from "./fields.ts"
+import {
+  type Format,
+  MAX_AGENT_FILE_BYTES,
+  MAX_AGENT_FILES_BYTES,
+  MAX_PACK_BYTES,
+  MAX_PROMPT_BYTES,
+  TOO_LARGE,
+} from "./limits.ts"
 import type { Manifest, ManifestReading } from "./manifest.ts"
-import { MANIFEST_PATH } from "./manifest-yaml.ts"
-import { invalid, type Problem, type Result, valid } from "./problem.ts"
+import {
+  AGENT_FILE,
+  AGENTS_FOLDER,
+  agentFileNames,
+  agentFolderPath,
+  MANIFEST_PATH,
+  PROMPT_FILE,
+} from "./paths.ts"
+import {
+  invalid,
+  isFull,
+  MAX_PROBLEMS,
+  type Problem,
+  type Result,
+  valid,
+} from "./problem.ts"
+import type { AgentSettings } from "./settings.ts"
 import { byArchiveOrder, type Files, tarSize } from "./tar.ts"
 import { decodeText, quote } from "./text.ts"
+import { isVisible } from "./visible.ts"
 
-export const AGENTS_FOLDER = "agents"
-export const PROMPT_FILE = "prompt.md"
-const PROMPT_PATH = /^agents\/([^/]+)\/prompt\.md$/
 const BLANK = /^[ \t\r\n]*$/
 
-export type Agent = { readonly slug: string; readonly prompt: string }
-
-/** An agent with what its pack asks for. In format 1 that is nothing. */
-export type PackAgent = Agent & AgentSettings
+/** An agent of any format. In formats 1 and 2 it has no `name`, and in format 1 it asks for nothing. */
+export type Agent = {
+  /** The name of its folder, which identifies it inside the pack. */
+  readonly slug: string
+  /** The name of its job, for people. Format 3 only. */
+  readonly name?: string
+  readonly prompt: string
+} & AgentSettings
 
 export type Pack = {
   readonly manifest: Manifest
-  readonly agents: readonly PackAgent[]
+  readonly agents: readonly Agent[]
   /** The bytes of every file, by its path in the pack. */
   readonly files: Files
 }
@@ -32,40 +57,88 @@ export type Content = {
   readonly problems: readonly Problem[]
 }
 
-export function promptPath(slug: string): string {
-  return `${AGENTS_FOLDER}/${slug}/${PROMPT_FILE}`
+type PartReader<T> = (path: string, bytes: Uint8Array) => Result<T>
+
+/** One agent folder: where its files are, and what was already said about them. */
+type Folder = {
+  readonly slug: string
+  /** What goes before the name of a file: empty outside of a pack. */
+  readonly prefix: string
+  readonly files: Files
+  readonly format: Format | undefined
+  readonly readAgentFile: PartReader<AgentFile>
+  readonly refused: ReadonlySet<string | undefined>
+  readonly problems: Problem[]
 }
 
-export function agentOf(path: string): string | undefined {
-  return PROMPT_PATH.exec(path)?.[1]
+function whyEmpty(text: string, format: Format | undefined) {
+  if (BLANK.test(text)) return "is empty"
+  // Formats 1 and 2 accept any other character, also one that does not show.
+  return format === 3 && !isVisible(text)
+    ? "has only spaces or characters that do not show"
+    : undefined
 }
 
-function readPrompt(path: string, bytes: Uint8Array): Result<string> {
+function readPrompt(
+  format: Format | undefined,
+  path: string,
+  bytes: Uint8Array,
+): Result<string> {
   if (bytes.byteLength > MAX_PROMPT_BYTES) {
-    return invalid({ path, message: "is larger than 256 KiB" })
+    return invalid({
+      code: "too-large",
+      path,
+      message: "is larger than 256 KiB",
+    })
   }
   const text = decodeText(path, bytes)
-  if (text.ok && BLANK.test(text.value)) {
-    return invalid({ path, message: "is empty" })
-  }
-  return text
+  const message = text.ok ? whyEmpty(text.value, format) : undefined
+  return message ? invalid({ code: "empty-prompt", path, message }) : text
 }
 
-/** The prompt at `path`, or undefined after its problems join `problems`. */
-function promptAt(
-  path: string,
-  bytes: Uint8Array | undefined,
-  refused: ReadonlySet<string | undefined>,
-  problems: Problem[],
-): string | undefined {
-  if (!bytes) {
-    if (!refused.has(path)) problems.push({ path, message: "is missing" })
-    return undefined
+/** The bytes at `path`, or undefined after the problem joins the others. */
+function required(folder: Folder, name: string): Uint8Array | undefined {
+  const path = folder.prefix + name
+  const bytes = folder.files.get(path)
+  if (!bytes && !folder.refused.has(path)) {
+    folder.problems.push({ code: "missing-file", path, message: "is missing" })
   }
-  const prompt = readPrompt(path, bytes)
-  if (prompt.ok) return prompt.value
-  problems.push(...prompt.problems)
+  return bytes
+}
+
+function readPart<T>(
+  folder: Folder,
+  name: string,
+  read: PartReader<T>,
+): T | undefined {
+  const bytes = required(folder, name)
+  if (!bytes) return undefined
+  const part = read(folder.prefix + name, bytes)
+  if (part.ok) return part.value
+  folder.problems.push(...part.problems)
   return undefined
+}
+
+/** The agent of the folder, or undefined after its problems join the others. */
+function agentOf(
+  folder: Folder,
+  listed: AgentSettings | undefined,
+): Agent | undefined {
+  const prompt = readPart(folder, PROMPT_FILE, (path, bytes) =>
+    readPrompt(folder.format, path, bytes),
+  )
+  const hasFile = folder.format === 3
+  const file: AgentFile | undefined = hasFile
+    ? readPart(folder, AGENT_FILE, folder.readAgentFile)
+    : undefined
+  if (prompt === undefined || (hasFile && !file)) return undefined
+  const { name, ...settings } = file ?? { name: undefined, ...listed }
+  return {
+    slug: folder.slug,
+    ...(name !== undefined && { name }),
+    prompt,
+    ...settings,
+  }
 }
 
 function checkFolders(
@@ -74,18 +147,20 @@ function checkFolders(
 ): Problem[] {
   const problems: Problem[] = []
   for (const slug of folders) {
-    const path = `${AGENTS_FOLDER}/${slug}`
-    const wrong = checkSlug(slug)
-    if (wrong) problems.push({ path, message: `agent ${wrong}` })
+    const path = agentFolderPath(slug)
+    const wrong = SLUG.check(slug)
+    if (wrong)
+      problems.push({ code: SLUG.code, path, message: `agent ${wrong}` })
     else if (listed && !listed.has(slug)) {
       const message = `agent ${quote(slug)} is not in the agents list of ${MANIFEST_PATH}`
-      problems.push({ path, message })
+      problems.push({ code: "unlisted-agent", path, message })
     }
   }
   for (const [slug, { line }] of listed ?? []) {
     if (!folders.has(slug)) {
-      const message = `agent ${quote(slug)} is in the list, but there is no ${AGENTS_FOLDER}/${slug}`
-      problems.push({ path: MANIFEST_PATH, line, message })
+      const message = `agent ${quote(slug)} is in the list, but there is no ${agentFolderPath(slug)}`
+      const code = "missing-agent-folder"
+      problems.push({ code, path: MANIFEST_PATH, line, message })
     }
   }
   return problems
@@ -96,44 +171,96 @@ function byPlace(a: Problem, b: Problem): number {
   return byPath || (a.line ?? 0) - (b.line ?? 0)
 }
 
-/** Applies every rule of the format, and reports everything that is wrong at once. */
+function refusedPaths(problems: readonly Problem[]): Set<string | undefined> {
+  return new Set(problems.map(({ path }) => path))
+}
+
+/** The problems in the order of the pack, up to the limit, and then one that says that there are more. */
+function refusal(problems: Problem[]): Result<never> {
+  problems.sort(byPlace)
+  if (!isFull(problems)) return { ok: false, problems }
+  const message = `has more than ${MAX_PROBLEMS} problems, and only the first ones are listed: fix them and check it again`
+  const more: Problem = { code: "too-many-problems", message }
+  return { ok: false, problems: [...problems.slice(0, MAX_PROBLEMS), more] }
+}
+
+/** Whether all the `agent.yaml` together are over their limit. One that is over its own is not counted. */
+function hasTooMuchYaml({ files, agentFolders }: Content): boolean {
+  let size = 0
+  for (const slug of agentFolders) {
+    const file = files.get(`${agentFolderPath(slug)}/${AGENT_FILE}`)
+    const bytes = file?.byteLength ?? 0
+    if (bytes <= MAX_AGENT_FILE_BYTES) size += bytes
+  }
+  return size > MAX_AGENT_FILES_BYTES
+}
+
+const TOO_MUCH_YAML: Problem = {
+  code: "too-large",
+  path: AGENTS_FOLDER,
+  message: `has more than 128 KiB of ${AGENT_FILE} files: shorten them, or split the pack`,
+}
+
+/** Applies every rule of the format, and reports everything that is wrong at once, up to the limit. */
 export function checkContent(
-  { manifest, agents: listed, problems: wrong }: ManifestReading,
-  { files, agentFolders, problems: refused }: Content,
+  { format, manifest, agents: listed, problems: wrong }: ManifestReading,
+  content: Content,
 ): Result<Pack> {
+  const { files, agentFolders, problems: refused } = content
   const problems = [...wrong, ...refused, ...checkFolders(agentFolders, listed)]
-  const refusedPaths = new Set(refused.map(({ path }) => path))
-  const agents: PackAgent[] = []
+  const tooMuchYaml = format === 3 && hasTooMuchYaml(content)
+  if (tooMuchYaml) problems.push(TOO_MUCH_YAML)
+  const readFile = tooMuchYaml ? () => invalid() : readAgentFile
+  const known = refusedPaths(refused)
+  const agents: Agent[] = []
   for (const slug of [...agentFolders].sort()) {
-    const path = promptPath(slug)
-    const prompt = promptAt(path, files.get(path), refusedPaths, problems)
-    if (prompt !== undefined) {
-      agents.push({ slug, prompt, ...listed?.get(slug)?.settings })
+    if (isFull(problems)) break
+    const folder: Folder = {
+      slug,
+      prefix: `${agentFolderPath(slug)}/`,
+      files,
+      format,
+      readAgentFile: readFile,
+      refused: known,
+      problems,
     }
+    const agent = agentOf(folder, listed?.get(slug)?.settings)
+    if (agent) agents.push(agent)
   }
   if (tarSize(files) > MAX_PACK_BYTES) {
-    problems.push({ message: TOO_LARGE })
+    problems.push({ code: "too-large", message: TOO_LARGE })
   }
-  if (problems.length > 0 || !manifest) {
-    // As arguments of invalid(), the problems of a huge folder would overflow the stack.
-    return { ok: false, problems: problems.sort(byPlace) }
-  }
+  if (problems.length > 0 || !manifest) return refusal(problems)
   return valid({ manifest, agents, files })
 }
 
 /** The rules of one agent folder on its own, where the paths start inside the folder. */
 export function checkAgent(
   slug: string,
-  prompt: Uint8Array | undefined,
+  files: Files,
+  format: Format,
   refused: readonly Problem[],
 ): Result<Agent> {
-  const wrong = checkSlug(slug)
+  const wrong = SLUG.check(slug)
   const problems = [...refused]
-  if (wrong) problems.push({ message: `agent ${wrong}` })
-  const refusedPaths = new Set(refused.map(({ path }) => path))
-  const text = promptAt(PROMPT_FILE, prompt, refusedPaths, problems)
-  if (problems.length > 0 || text === undefined) {
-    return { ok: false, problems: problems.sort(byPlace) }
+  if (wrong) problems.push({ code: SLUG.code, message: `agent ${wrong}` })
+  const names = agentFileNames(format)
+  for (const path of files.keys()) {
+    if (!names.includes(path)) {
+      const message = "is not part of the pack format"
+      problems.push({ code: "unknown-file", path, message })
+    }
   }
-  return valid({ slug, prompt: text })
+  const known = refusedPaths(refused)
+  const folder: Folder = {
+    slug,
+    prefix: "",
+    files,
+    format,
+    readAgentFile,
+    refused: known,
+    problems,
+  }
+  const agent = agentOf(folder, undefined)
+  return problems.length > 0 || !agent ? refusal(problems) : valid(agent)
 }

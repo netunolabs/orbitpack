@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
-  agentOf,
   type Content,
   checkContent,
   type Pack,
-  promptPath,
 } from "../../src/format/content.ts"
-import { readManifestOf } from "../../src/format/pack.ts"
+import { readManifestOf } from "../../src/format/files.ts"
+import { agentFileNames, agentPathParts } from "../../src/format/paths.ts"
 import type { Result } from "../../src/format/problem.ts"
 import { accepted } from "../support/accepted.ts"
 import { bytes, MANIFEST_2, packFiles } from "../support/pack.ts"
@@ -27,10 +26,16 @@ function checkPrompt(prompt: string | Uint8Array): Result<Pack> {
   return check(packFiles({ [PROMPT]: prompt }))
 }
 
-describe("promptPath and agentOf", () => {
-  it("are the inverse of each other", () => {
-    expect(promptPath("social-media")).toBe("agents/social-media/prompt.md")
-    expect(agentOf("agents/social-media/prompt.md")).toBe("social-media")
+describe("agentPathParts", () => {
+  it("finds the slug and the file of a path in an agent folder", () => {
+    expect(agentPathParts("agents/social-media/prompt.md")).toEqual({
+      slug: "social-media",
+      file: "prompt.md",
+    })
+    expect(agentPathParts("agents/ads/agent.yaml")).toEqual({
+      slug: "ads",
+      file: "agent.yaml",
+    })
   })
 
   it.each([
@@ -39,12 +44,22 @@ describe("promptPath and agentOf", () => {
     "agents//prompt.md",
     "agents/a/b/prompt.md",
     "agents/ads/prompt.md/",
-    "agents/ads/prompt.md\n",
-    "agents/ads/prompt-md",
+    "agents/ads/",
     "/agents/ads/prompt.md",
     "Agents/ads/prompt.md",
   ])("finds no agent in %j", (path) => {
-    expect(agentOf(path)).toBeUndefined()
+    expect(agentPathParts(path)).toBeUndefined()
+  })
+})
+
+describe("agentFileNames", () => {
+  it.each([
+    [1, ["prompt.md"]],
+    [2, ["prompt.md"]],
+    [3, ["agent.yaml", "prompt.md"]],
+    [undefined, ["agent.yaml", "prompt.md"]],
+  ] as const)("in format %s are %j", (format, names) => {
+    expect(agentFileNames(format)).toEqual(names)
   })
 })
 
@@ -85,9 +100,9 @@ describe("checkContent", () => {
       {
         slug: "ads",
         prompt: "You write ads.\n",
-        model: "example/large-1",
+        defaultModel: "example/large-1",
         capabilities: { files: "write", shell: true },
-        limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+        limits: { steps: 40, commandMs: 60_000 },
       },
       { slug: "seo", prompt: "You check pages." },
     ])
@@ -177,8 +192,16 @@ describe("checkContent", () => {
     const result = check(files, {
       agentFolders: new Set(["seo-2", "Seo", "ads"]),
       problems: [
-        { path: "notes.txt", message: "is not part of the pack format" },
-        { path: "README.md", message: "is not part of the pack format" },
+        {
+          code: "unknown-file",
+          path: "notes.txt",
+          message: "is not part of the pack format",
+        },
+        {
+          code: "unknown-file",
+          path: "README.md",
+          message: "is not part of the pack format",
+        },
       ],
     })
     const slug =
@@ -208,7 +231,9 @@ describe("checkContent", () => {
 
   it("does not say that a prompt is missing when the reader refused it", () => {
     const files = packFiles({ [PROMPT]: undefined })
-    const problems = [{ path: PROMPT, message: "is a symbolic link" }]
+    const problems = [
+      { code: "symbolic-link", path: PROMPT, message: "is a symbolic link" },
+    ] as const
     expect(reasons(check(files, { problems }))).toEqual([
       `${PROMPT} is a symbolic link`,
     ])

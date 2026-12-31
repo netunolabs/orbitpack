@@ -11,9 +11,9 @@ import { bytes, MANIFEST, MANIFEST_2 } from "../support/pack.ts"
 
 const NOT_FORMAT_1 = "pack.yaml:1 format must be 1, without quotes"
 const NOT_FORMAT_2 = "pack.yaml:1 format must be 2, without quotes"
-const NOT_A_FORMAT = "pack.yaml:1 format must be 1 or 2, without quotes"
+const NOT_A_FORMAT = "pack.yaml:1 format must be 1, 2 or 3, without quotes"
 const UNKNOWN_FORMAT =
-  "is not supported by this version of orbitpack, which reads formats 1 and 2"
+  "is not supported by this version of orbitpack, which reads formats 1, 2 and 3"
 const NOT_A_SLUG =
   'is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"'
 const NOT_A_VERSION = 'is not a full SemVer version, such as "1.0.0"'
@@ -38,6 +38,7 @@ describe("readManifest", () => {
       ]),
       problems: [],
       unknownFormat: false,
+      format: 1,
     })
   })
 
@@ -146,13 +147,13 @@ describe("format", () => {
   )
 
   it.each([
-    ...["-1", "1_0", "1.5", '"3"', "null", "~", "", "one", "[1]"],
+    ...["-1", "1_0", "1.5", '"4"', "null", "~", "", "one", "[1]"],
     "{ version: 1 }",
-  ])("names both formats when it is neither of them: %j", (format) => {
+  ])("names every format when it is none of them: %j", (format) => {
     expect(manifestReasons(manifestText({ format }))).toEqual([NOT_A_FORMAT])
   })
 
-  it.each(["3", "0", "10", "99999999999999999999"])(
+  it.each(["4", "0", "10", "99999999999999999999"])(
     "refuses format %s, which it does not know",
     (format) => {
       const content = bytes(manifestText({ format }))
@@ -164,17 +165,17 @@ describe("format", () => {
   )
 
   it.each([
-    ["every field is wrong", "format: 3\nname: 1\nversion: v1\nagents: 3\n", 1],
-    ["there are new fields", "workflows: [brief]\nformat: 3\n", 2],
-    ["the others are missing", "format: 3\n", 1],
-    ["a field is repeated", "format: 3\nname: a\nname: b\n", 1],
-    ["format is repeated", "format: 3\nformat: 1\n", 1],
-    ["there are anchors, aliases and tags", "format: !!int &a 3\nb: *a\n", 1],
-    ["there is a directive", "%YAML 1.1\n---\nformat: 3\n", 3],
-    ["the field is in quotes", '{ "format": 3, name: 1 }', 1],
+    ["every field is wrong", "format: 4\nname: 1\nversion: v1\nagents: 4\n", 1],
+    ["there are new fields", "workflows: [brief]\nformat: 4\n", 2],
+    ["the others are missing", "format: 4\n", 1],
+    ["a field is repeated", "format: 4\nname: a\nname: b\n", 1],
+    ["format is repeated", "format: 4\nformat: 1\n", 1],
+    ["there are anchors, aliases and tags", "format: !!int &a 4\nb: *a\n", 1],
+    ["there is a directive", "%YAML 1.1\n---\nformat: 4\n", 3],
+    ["the field is in quotes", '{ "format": 4, name: 1 }', 1],
   ])("gives an unknown format as the only reason when %s", (_, text, line) => {
     expect(manifestReasons(text)).toEqual([
-      `pack.yaml:${line} format 3 ${UNKNOWN_FORMAT}`,
+      `pack.yaml:${line} format 4 ${UNKNOWN_FORMAT}`,
     ])
   })
 })

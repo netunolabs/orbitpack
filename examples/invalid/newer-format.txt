@@ -1,4 +1,4 @@
 ✗ examples/invalid/newer-format: 1 problem
 
-  pack.yaml:1  format 3 is not supported by this version of orbitpack, which reads formats 1 and 2
+  pack.yaml:1  format 4 is not supported by this version of orbitpack, which reads formats 1, 2 and 3
 

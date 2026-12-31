@@ -11,7 +11,14 @@ import {
   namesIn,
   WINDOWS,
 } from "../support/disk.ts"
-import { MANIFEST, MANIFEST_2, packFiles } from "../support/pack.ts"
+import {
+  AGENT_YAML,
+  MANIFEST,
+  MANIFEST_2,
+  MANIFEST_3,
+  packFiles,
+  packFiles3,
+} from "../support/pack.ts"
 
 const VALID = "✓ marketing 1.0.0, 1 agent\n"
 const SEE_HELP = "Run orbitpack --help to see the commands.\n"
@@ -244,5 +251,168 @@ describe("run build", () => {
       err: `orbitpack: ${why} "${join(cwd, "x.pack")}"\n`,
     })
     expect(await namesIn(cwd)).toEqual(["marketing", "x.pack"])
+  })
+})
+
+/** A folder with the files of one agent in ads/. */
+async function agentWorkFolder(
+  files: Readonly<Record<string, string>>,
+): Promise<string> {
+  const entries = Object.entries(files).map(
+    ([name, content]) => [`ads/${name}`, Buffer.from(content)] as const,
+  )
+  return folderOf(new Map(entries))
+}
+
+const SETTINGS_3 =
+  "  ads  default_model: example/large-1, files: write, shell: true, steps: 40, turn_ms: 600000, command_ms: 60000\n"
+
+describe("run validate, with format 3", () => {
+  it("shows what the agents of format 3 ask for, in the words of agent.yaml", async () => {
+    const cwd = await workFolder(Object.fromEntries(packFiles3()))
+    const out = `${VALID}${SETTINGS_3}`
+    expect(await orbitpack(cwd, "validate", "marketing")).toEqual({
+      exit: 0,
+      out,
+      err: "",
+    })
+  })
+
+  it("checks the folder of one agent, by format 3 by default", async () => {
+    const cwd = await agentWorkFolder({
+      "agent.yaml": AGENT_YAML,
+      "prompt.md": "You write ads.",
+    })
+    expect(await orbitpack(cwd, "validate", "ads")).toEqual({
+      exit: 0,
+      out: `✓ agent ads, format 3\n${SETTINGS_3}`,
+      err: "",
+    })
+  })
+
+  it("checks the folder of one agent by the format that --format says", async () => {
+    const cwd = await agentWorkFolder({ "prompt.md": "You write ads." })
+    expect(await orbitpack(cwd, "validate", "ads", "--format", "1")).toEqual({
+      exit: 0,
+      out: "✓ agent ads, format 1\n",
+      err: "",
+    })
+    expect(await orbitpack(cwd, "validate", "ads")).toEqual({
+      exit: 1,
+      out: "",
+      err: "✗ ads: 1 problem\n\n  agent.yaml  is missing\n\n",
+    })
+  })
+
+  it("refuses --format for a pack, which says its format itself", async () => {
+    const cwd = await workFolder()
+    expect(
+      await orbitpack(cwd, "validate", "marketing", "--format", "3"),
+    ).toEqual({
+      exit: 2,
+      out: "",
+      err: `orbitpack: --format is for the folder of one agent: a pack says its format in pack.yaml\n${SEE_HELP}`,
+    })
+  })
+})
+
+describe("run build --agent", () => {
+  const changes3 = {
+    ...Object.fromEntries(packFiles3()),
+    "pack.yaml": `${MANIFEST_3}  - seo\n`,
+    "agents/seo/agent.yaml": "name: Search editor\n",
+    "agents/seo/prompt.md": "You check pages.",
+  }
+
+  it("writes a pack with only that agent, named <pack>-<slug>, in the same format", async () => {
+    const cwd = await workFolder(changes3)
+    const built = await orbitpack(cwd, "build", "marketing", "--agent", "ads")
+    expect(built.exit).toBe(0)
+    expect(built.out).toMatch(
+      /^✓ marketing-ads 1\.0\.0, 1 agent\n {2}ads {2}default_model: .*\n {2}marketing-ads\.pack {2}/,
+    )
+    expect(await namesIn(cwd)).toEqual(["marketing", "marketing-ads.pack"])
+    expect(await orbitpack(cwd, "validate", "marketing-ads.pack")).toEqual({
+      exit: 0,
+      out: `✓ marketing-ads 1.0.0, 1 agent\n${SETTINGS_3}`,
+      err: "",
+    })
+  })
+
+  it("takes the name, the version and the output that the person gives", async () => {
+    const cwd = await workFolder({ "pack.yaml": MANIFEST_2 })
+    const args = ["--agent", "ads", "--name", "solo", "--version", "2.0.0"]
+    const built = await orbitpack(
+      cwd,
+      "build",
+      "marketing",
+      ...args,
+      "-o",
+      "x.pack",
+    )
+    expect(built.exit).toBe(0)
+    expect(built.out.split("\n")[0]).toBe("✓ solo 2.0.0, 1 agent")
+    expect(await namesIn(cwd)).toEqual(["marketing", "x.pack"])
+  })
+
+  it.each([
+    [["--agent", "seo"], 'marketing has no agent "seo"'],
+    [
+      ["--agent", "ads", "--name", "Solo"],
+      'the name of the pack "Solo" is not a slug: use lowercase letters, digits and single hyphens, such as "social-media"',
+    ],
+    [
+      ["--agent", "ads", "--version", "2"],
+      '--version "2" is not a full SemVer version, such as "1.0.0"',
+    ],
+  ])("exits with 2 for %j", async (args, message) => {
+    const cwd = await workFolder()
+    expect(await orbitpack(cwd, "build", "marketing", ...args)).toEqual({
+      exit: 2,
+      out: "",
+      err: `orbitpack: ${message}\n${SEE_HELP}`,
+    })
+    expect(await namesIn(cwd)).toEqual(["marketing"])
+  })
+
+  it("asks for --name when <pack>-<slug> is too long for a name", async () => {
+    const long = "a".repeat(61)
+    const cwd = await workFolder({
+      "pack.yaml": MANIFEST.replace("name: marketing", `name: ${long}`),
+    })
+    const { exit, err } = await orbitpack(
+      cwd,
+      "build",
+      "marketing",
+      "--agent",
+      "ads",
+    )
+    expect(exit).toBe(2)
+    expect(err).toContain(
+      `has more than 64 characters: choose one with --name\n`,
+    )
+  })
+
+  it("exits with 1 when the source pack is invalid", async () => {
+    const cwd = await workFolder({ "notes.txt": "x" })
+    expect(
+      await orbitpack(cwd, "build", "marketing", "--agent", "ads"),
+    ).toEqual({
+      exit: 1,
+      out: "",
+      err: INVALID,
+    })
+  })
+
+  it("does not build the folder of one agent", async () => {
+    const cwd = await agentWorkFolder({
+      "agent.yaml": AGENT_YAML,
+      "prompt.md": "x",
+    })
+    expect(await orbitpack(cwd, "build", "ads")).toEqual({
+      exit: 2,
+      out: "",
+      err: `orbitpack: build takes the folder of a pack: for one agent, give its pack and --agent <slug>\n${SEE_HELP}`,
+    })
   })
 })

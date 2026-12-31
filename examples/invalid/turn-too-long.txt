@@ -1,0 +1,4 @@
+✗ examples/invalid/turn-too-long: 1 problem
+
+  agents/writer/agent.yaml:3  turn_ms must be a whole number from 1 to 86400000, with only digits and no quotes
+

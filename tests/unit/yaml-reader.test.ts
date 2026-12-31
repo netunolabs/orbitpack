@@ -300,7 +300,12 @@ describe("a hostile pack.yaml", () => {
     "says that 64 KiB of %j is nested too deeply",
     (open) => {
       expect(readFast(filled("", () => open)).problems).toEqual([
-        { path: "pack.yaml", line: 1, message: "is nested too deeply" },
+        {
+          code: "too-deep",
+          path: "pack.yaml",
+          line: 1,
+          message: "is nested too deeply",
+        },
       ])
     },
   )
@@ -312,6 +317,19 @@ describe("a hostile pack.yaml", () => {
     const { manifest, problems } = readFast(text)
     expect(manifest).toBeUndefined()
     expect(problems).toHaveLength(1)
+  })
+
+  it("leaves the stack traces of the program as they are", () => {
+    const { stackTraceLimit } = Error
+    try {
+      Error.stackTraceLimit = 7
+      readManifest(bytes("format: [,-,-\n"))
+      expect(Error.stackTraceLimit).toBe(7)
+      readManifest(bytes("[".repeat(60_000)))
+      expect(Error.stackTraceLimit).toBe(7)
+    } finally {
+      Error.stackTraceLimit = stackTraceLimit
+    }
   })
 
   it("reads thousands of agents fast", () => {

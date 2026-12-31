@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import type { AgentSettings } from "../../src/format/agents.ts"
 import { readManifest } from "../../src/format/manifest.ts"
+import type { AgentSettings } from "../../src/format/settings.ts"
 import {
   MODELS,
   manifestReasons,
@@ -63,9 +63,9 @@ describe("the agents of format 2", () => {
           {
             line: 6,
             settings: {
-              model: "example/large-1",
+              defaultModel: "example/large-1",
               capabilities: { files: "write", shell: true },
-              limits: { maxSteps: 40, commandDeadlineMs: 60_000 },
+              limits: { steps: 40, commandMs: 60_000 },
             },
           },
         ],
@@ -73,6 +73,7 @@ describe("the agents of format 2", () => {
       ]),
       problems: [],
       unknownFormat: false,
+      format: 2,
     })
   })
 
@@ -220,7 +221,7 @@ describe("the agents of format 2", () => {
 
 describe("model", () => {
   it.each(MODELS)("accepts %s in quotes", (_, model) => {
-    expect(settingsOf(`model: "${model}"`)).toEqual({ model })
+    expect(settingsOf(`model: "${model}"`)).toEqual({ defaultModel: model })
   })
 
   it.each([
@@ -230,7 +231,7 @@ describe("model", () => {
     "4.1-mini",
     "~example/large",
   ])("does not need quotes: %s", (model) => {
-    expect(settingsOf(`model: ${model}`)).toEqual({ model })
+    expect(settingsOf(`model: ${model}`)).toEqual({ defaultModel: model })
   })
 
   it("needs quotes when it starts with an at sign", () => {
@@ -316,10 +317,10 @@ describe("capabilities", () => {
 describe("limits", () => {
   it.each([
     ["{}", {}],
-    ["{ maxSteps: 1 }", { maxSteps: 1 }],
-    ["{ maxSteps: 10000 }", { maxSteps: 10_000 }],
-    ["{ commandDeadlineMs: 1 }", { commandDeadlineMs: 1 }],
-    ["{ commandDeadlineMs: 86400000 }", { commandDeadlineMs: 86_400_000 }],
+    ["{ maxSteps: 1 }", { steps: 1 }],
+    ["{ maxSteps: 10000 }", { steps: 10_000 }],
+    ["{ commandDeadlineMs: 1 }", { commandMs: 1 }],
+    ["{ commandDeadlineMs: 86400000 }", { commandMs: 86_400_000 }],
   ])("reads %s", (yaml, limits) => {
     expect(settingsOf(`limits: ${yaml}`)).toStrictEqual({ limits })
   })

@@ -1,0 +1,4 @@
+name: Writer
+capabilities:
+  files: read
+  shell: true

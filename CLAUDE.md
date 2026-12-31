@@ -10,11 +10,11 @@ This file has the map and the rules. Add what would make someone act differently
 
 | Path | What it is |
 | --- | --- |
-| `src/format/` | The bottom layer, and pure: bytes in, a pack or a list of problems out. It imports no other layer, and `zlib` is its only Node module |
+| `src/format/` | The bottom layer, and pure: bytes in, a pack or a list of problems out. It imports no other layer, and `zlib` is its only Node module, which `src/core.ts` never reaches |
 | `src/disk/` | Reads a folder or a file, and saves the result. It uses `format/` |
 | `src/cli/` | The top layer: arguments, messages, exit codes. Nothing imports it. Only `main.ts` touches `process` |
-| `src/index.ts` | What the library exports. Anything new here is public API |
-| `schema/` | The JSON schemas of `pack.yaml`, one for each format, for editors. Their test compares them with the reader |
+| `src/index.ts`, `src/core.ts` | What the library exports, and the part of it that runs without Node (`orbitpack/core`). Anything new here is public API |
+| `schema/` | The JSON schemas of `pack.yaml`, one for each format, and of `agent.yaml`, for editors. Their test compares them with the reader |
 | `examples/` | Packs for people to read, which the e2e tests build and compare |
 | `tests/` | `unit/` (95% coverage), `e2e/` with the built CLI, and the helpers in `support/` |
 | `scripts/quality/`, `scripts/release/`, `packaging/` | The quality gate, the release and the Homebrew formula. See [RELEASING.md](RELEASING.md) |
@@ -26,7 +26,7 @@ This file has the map and the rules. Add what would make someone act differently
 - **Runtime dependencies are few and have exact versions**: `fflate` and `yaml`. A new one needs a strong reason, because each one reads hostile files on someone else's machine.
 - **`fflate` writes the gzip.** The `zlib` in Node compresses differently on each CPU, so the same folder would give different files. It only reads.
 - **Every byte of a pack is hostile.** Text from a pack goes through `quote()` or `escapeText()` before it is printed, reads have a limit, and links are not followed inside a folder.
-- **A problem says what to fix**, with the file and the line, and a pack gets all of them at once.
+- **A problem says what to fix**, with the file and the line, and a pack gets all of them at once, up to 1,000.
 - **Exit codes are a contract**: 0 valid, 1 invalid, 2 the command could not run.
 
 ## Comments

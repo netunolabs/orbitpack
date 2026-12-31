@@ -30,7 +30,37 @@ function endlessName(): Uint8Array {
   return gzipMember(bytes(""), { header: { 3: 8 }, fields })
 }
 
+/** A pack of format 3 of a few KiB, where every agent has the same agent.yaml, made of one text repeated. */
+function manyAgents(total: number, start: string, repeated: string) {
+  const slugs = Array.from({ length: total }, (_, index) => `a${index}`)
+  const yaml = start.padEnd(16 * 1024, repeated)
+  const list = slugs.map((slug) => `  - ${slug}\n`).join("")
+  const manifest = `format: 3\nname: a\nversion: 1.0.0\nagents:\n${list}`
+  return packOf([
+    { path: "pack.yaml", content: bytes(manifest) },
+    ...slugs.sort().flatMap((slug) => [
+      { path: `agents/${slug}/agent.yaml`, content: bytes(yaml) },
+      { path: `agents/${slug}/prompt.md`, content: bytes("x") },
+    ]),
+  ])
+}
+
 it.each([
+  {
+    what: "a million repeated fields",
+    file: manyAgents(550, "", "name: A\n"),
+    reason: "agents  has more than 128 KiB of agent.yaml files",
+  },
+  {
+    what: "as many repeated fields as fit in the limit",
+    file: manyAgents(8, "", "name: A\n"),
+    reason: "and more than 950 more problems",
+  },
+  {
+    what: "agents with thousands of YAML errors",
+    file: manyAgents(8, "name: [", ",-"),
+    reason: "agents/a7/agent.yaml:1  has ",
+  },
   {
     what: "a path that climbs out",
     file: packWith("../../evil.txt"),
@@ -108,7 +138,9 @@ it.each([
     { cwd, timeout: TIME_LIMIT_MS },
   )
   expect(status).toBe(1)
-  expect(stderr).toMatch(/^✗ hostile\.pack: \d+ problems?\n\n( {2}\S.*\n)+\n$/)
+  expect(stderr).toMatch(
+    /^✗ hostile\.pack: (?:more than )?\d+ problems?\n\n( {2}\S.*\n)+\n$/,
+  )
   expect(stderr).toContain(`\n  ${reason}`)
   expect(stderr).not.toMatch(/[^\P{Cc}\n]|\p{Cf}/u)
   expect(Number(stdout)).toBeLessThan(MEMORY_LIMIT_KIB)

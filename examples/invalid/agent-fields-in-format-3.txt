@@ -1,0 +1,4 @@
+✗ examples/invalid/agent-fields-in-format-3: 1 problem
+
+  pack.yaml:5  agent must be a slug: in format 3, what an agent asks for goes in agents/<slug>/agent.yaml
+
